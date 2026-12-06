@@ -22,7 +22,7 @@ Gradle 9.9.1 (Wrapper `gradlew` → `gradlew_` im systemd-Slice wie base-project
 - `shared/`: `ApiRoutes`, DTOs (`model/`, u. a. `HomeSnapshotDto`, `ValveDto`, `ValveStatusDto`, `ValveLimits`), Routinen (`routine/`), `util/`.
 - `core/` (`com.wafflehq.homeserver.core`):
   - `hue/`: `HueHttp` (TOFU-Pinning, Pin-Format `sha256/<base64>`), `HueBridgeClient`, `HuePairingClient`/`HueDiscoveryClient`/`HostValidator`, `HueCommandEncoder`, `HueSnapshotMapper` (inkl. Szenen-Vorschau), `HueController` (gemeinsame Befehlslogik für Server und App).
-  - `valve/`: `BleRadio`/`GattConnector`/`GattLink`, `ShellyRpcChannel`, `ShellyValveClient`, `Advertisements` (BTHome, Kandidaten), `ValveError`/`ValveException`.
+  - `valve/`: `BleRadio`/`GattConnector`/`GattLink`, `ShellyRpcChannel`, `ShellyValveClient`, `Advertisements` (BTHome, Kandidaten), `ValveError`/`ValveException`. Öffnung (`TRV.SetConfig enable=false` + `TRV.SetPosition`) und Kindersicherung (`Sys.SetConfig ui.lock`) in `ShellyValveClient`; Methodennamen laut Shelly-Doku, am echten Gerät ungeprüft.
 - Server (`server/.../server/`): `Main.kt`/`Bootstrap.kt`, `config/`, `persistence/` (Migrationen), `hue/HueService` (nutzt `HueController`), `valve/` (`BluezBleRadio`, `ValveService`), `routine/`, `events/`, `api/`.
 - App (`app/src/main/java/com/wafflehq/lightdeck/`, Basis Lightdeck/HomeDeck):
   - Verbindungswahl: `data/connection/ControlRouting.kt` (`ConnectionMode` AUTO/SERVER/DIRECT in `SettingsRepository`, `RouteState` mit 60 s Server-Pause nach Verbindungsfehler, `allowsFallback`), `RoutedHueGateway`, `HueRouting` (liefert `Flow<HueBridgeApi?>`).
