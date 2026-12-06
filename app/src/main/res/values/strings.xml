@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HomeDeck</string>
+    <string name="label_back">Back</string>
+    <string name="label_close">Close</string>
+    <string name="label_settings">Settings</string>
+    <string name="cd_open_settings">Open settings</string>
+    <string name="cd_menu">Open menu</string>
+    <string name="cd_home">Home</string>
+    <string name="header_home">Home</string>
+    <string name="home_section_lights">Lights</string>
+    <string name="nav_section_pages">Pages</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_display_title">Display</string>
+    <string name="settings_display_sub">Theme</string>
+    <string name="settings_row_colors">Colors</string>
+    <string name="settings_row_colors_sub">Color roles, themes, import and export</string>
+    <string name="settings_group_general">General</string>
+    <string name="settings_design_label">Theme</string>
+    <string name="nav_search_placeholder">Search pages</string>
+    <string name="notification_channel_name">Light switched</string>
+    <string name="notification_light_on">%1$s switched on</string>
+    <string name="notification_light_off">%1$s switched off</string>
+    <string name="notification_source_switch">By a wall switch or remote</string>
+    <string name="notification_source_motion">By a motion sensor</string>
+    <string name="notification_source_external">Not by this app</string>
+    <string name="settings_row_build_version">Build version</string>
+</resources>

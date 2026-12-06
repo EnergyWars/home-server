@@ -1,0 +1,3 @@
+package com.wafflehq.lightdeck.domain.model
+
+enum class HueError { UNREACHABLE, CERTIFICATE_CHANGED, UNAUTHORIZED, LINK_BUTTON, API, INVALID_RESPONSE, SERVER_REJECTED }

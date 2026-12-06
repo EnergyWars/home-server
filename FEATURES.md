@@ -1,0 +1,234 @@
+# Features – Home Server
+
+Raspberry-Pi-Server für Philips Hue und Shelly BLU TRV plus Android-App „HomeDeck“ (ersetzt Lightdeck). Die App steuert über den Server oder direkt (Peer-to-Peer).
+
+## Server (Raspberry Pi)
+
+### Betrieb
+- Läuft dauerhaft als systemd-Dienst `home-server.service` mit dem Systembenutzer `homeserver` (Gruppe `bluetooth`). Installation über `deploy/install.sh`.
+- Konfiguration per Umgebung (`/etc/home-server/home-server.env`): Host, Port, Datenverzeichnis, API-Token, Bluetooth an/aus, Adapter, GATT-Blockgröße.
+- Das API-Token wird beim ersten Start erzeugt (`<Datenverzeichnis>/api-token`), wenn keins vorgegeben ist. Ein eigenes Token braucht mindestens 24 Zeichen.
+- SQLite-Datenbank mit versionierten Migrationen für Einstellungen, Routinen, Ventile und Ereignisse.
+- Server-Einstellungen: Standort (Breite und Länge, für Sonnenauf- und -untergang), Abfrageintervall, Aufbewahrungsdauer der Ereignisse.
+
+### Philips Hue Bridge (CLIP v2)
+- Findet Bridges automatisch im Netz und koppelt über den Link-Knopf. Alternativ lässt sich ein vorhandener App-Key übernehmen. Bridge trennen ist möglich.
+- Das TLS-Zertifikat wird beim ersten Kontakt gepinnt (Trust on first use).
+- Erkennt alle Geräte automatisch: Geräte, Lichter, Räume, Zonen, Szenen, Bewegungsmelder und Taster.
+- Hält den Zustand aktuell, über den Eventstream der Bridge und zusätzlich per Abfrage.
+- **Lichter** (alle CLIP-v2-Fähigkeiten, die das Gerät meldet, z. B. Hue-Lampen mit Farbverlauf):
+  - ein/aus, Helligkeit (absolut oder relativ), Farbtemperatur, Farbe (xy);
+  - Farbverlauf mit mehreren Punkten und Verlaufsmodus;
+  - Effekte, zeitgesteuerte Effekte (z. B. Sonnenaufgang), Dynamik-Geschwindigkeit;
+  - Alert, Signale, Übergangszeit, Einschaltverhalten.
+- **Räume und Zonen:** ein/aus, Helligkeit, Farbe und Farbtemperatur für die ganze Gruppe.
+- **Szenen:** abrufen, optional mit Helligkeit und Übergangszeit.
+- **Bewegungsmelder:** Bewegung, Helligkeit (Lux), Temperatur und Batterie. Einstellbar sind Melder an/aus, Empfindlichkeit, Temperatur- und Lichtsensor an/aus.
+- **Taster:** das letzte Ereignis (kurz, lang, losgelassen …) wird erfasst.
+
+### Shelly BLU TRV (Bluetooth LE)
+- Sucht Ventile in der Nähe (BTHome-Advertisements) und koppelt sie über BlueZ.
+- Liest den Status: Ist- und Solltemperatur, Ventilposition, Batterie, Montage- und Kalibrierungszustand, letzte Fehler.
+- Steuerung:
+  - Solltemperatur setzen;
+  - Boost starten (mit Dauer) und stoppen;
+  - Temperatur-Korrektur (Offset) lesen und setzen.
+- Verwaltung: Ventile umbenennen und entfernen. Der Status wird regelmäßig abgefragt.
+
+### Routinen
+- Pro Routine: Name, aktiv/inaktiv, Cooldown, Auslöser (ODER-verknüpft), Bedingungen (UND-verknüpft) und Aktionen (nacheinander).
+- **Auslöser:**
+  - Uhrzeit, Sonnenauf- oder -untergang mit Versatz, Intervall;
+  - Bewegung, keine Bewegung seit X Minuten;
+  - Helligkeit über/unter einem Wert, Temperatur über/unter einem Wert (Hue-Sensor oder Ventil);
+  - Taster-Ereignis, Licht- oder Gruppenzustand an/aus.
+- **Bedingungen:** Zeitfenster, Wochentage, Tageslicht/Dunkelheit, Helligkeit, Licht- oder Gruppenzustand, Bewegungszustand, Temperatur.
+- **Aktionen:**
+  - Licht oder Gruppe schalten (alle Lichtbefehle), Szene abrufen;
+  - Ventil-Solltemperatur, Boost starten oder stoppen;
+  - Bewegungsmelder an/aus;
+  - Verzögerung.
+- Hue- und Ventil-Ereignisse lassen sich frei kombinieren.
+- Die Validierung prüft z. B. leeren Namen, fehlende Auslöser oder Aktionen, unbekannte Geräte und ungültige Werte. Sie ist auch einzeln über die API aufrufbar.
+- Routinen lassen sich manuell ausführen. Jeder Lauf und jeder Fehler wird als Ereignis protokolliert.
+
+### Ereignisse
+- Protokoll aller Ereignisse aus Hue, Ventil, Routinen und Server. Abfrage seitenweise mit Quellenfilter.
+- Live-Stream per Server-Sent Events.
+- Automatisches Aufräumen nach der eingestellten Aufbewahrungsdauer.
+
+### REST-API
+- Versioniert unter `/api/v1`, Bearer-Token-Authentifizierung. Nur `/health` ist öffentlich.
+- Einheitliches Fehlerformat (`code`, `message`, `details`).
+- Endpunkte für Status, Einstellungen, Bridge, Hue-Ressourcen, Ventile, Routinen und Ereignisse (Liste im `README.md`).
+
+## Android-App „HomeDeck“
+
+Die App ersetzt Lightdeck/HomeDeck und wird als Update darüber installiert (Application-ID `com.wafflehq.lightdeck`, gleicher Signaturschlüssel nötig). Presets, Statistik, Bridge-Kopplung, gekoppeltes Thermostat und Einstellungen bleiben erhalten.
+
+### Verbindungsarten (Peer-to-Peer oder Server)
+
+- **Automatisch** (Standard): Ist ein Server eingerichtet, läuft alles über ihn. Schlägt eine Anfrage wegen der Verbindung fehl (Server nicht erreichbar, Bridge am Server nicht erreichbar, Token abgelehnt …), nimmt die App sofort den direkten Weg (Hue Bridge im WLAN, Thermostat per Bluetooth) und versucht den Server erst nach 60 Sekunden wieder. Fachliche Fehler (ungültige Werte) werden nicht umgeleitet.
+- **Nur Server:** alles über den Raspberry Pi; direkte Kopplungen werden nicht genutzt.
+- **Nur direkt:** wie das frühere Lightdeck, ohne Server. Routinen, Ereignisse und Server-Einstellungen brauchen den Server.
+- Beide Wege liefern dieselben Daten und Befehle (gemeinsames Modul `core`), deshalb verhalten sich Startseite, Gruppen, Widgets, Statistik und Benachrichtigungen in jeder Verbindungsart gleich.
+
+### Bridge verbinden (Einrichtung)
+
+- Erreichbar über den Hinweis „Bridge verbinden“ auf leeren Seiten oder über Einstellungen → Hue Bridge.
+- „Bridge suchen“ fragt den offiziellen Discovery-Dienst `https://discovery.meethue.com/` ab und listet gefundene Bridges; bei genau einem Treffer wird die Adresse vorausgefüllt (eine bereits eingegebene Adresse bleibt erhalten).
+- Manuelle Eingabe von IPv4-Adresse, Hostname oder IPv6-Adresse; `https://`, eckige Klammern und abschließender Schrägstrich werden entfernt, ungültige Eingaben markiert.
+- „Weiter“ prüft die Bridge (Name, Bridge-ID) über `/api/config` und merkt sich den Zertifikats-Fingerabdruck.
+- Kopplung per Link-Taste: Nach „Koppeln“ versucht die App 30 Sekunden lang einmal pro Sekunde einen App-Schlüssel anzufordern (Fortschrittsbalken und Restsekunden, abbrechbar). Ohne Tastendruck erscheint ein Hinweis.
+- Alternativ kann ein vorhandener App-Schlüssel eingegeben werden; er wird vor dem Speichern gegen die Bridge geprüft.
+- „Andere Bridge“ führt zurück zur Adresseingabe. Fehler (nicht erreichbar, ungültige Antwort, Schlüssel abgelehnt …) werden als Banner angezeigt.
+
+### Startseite „Zuhause“
+
+- Zwei Abschnitte: oben „Licht“, darunter „Heizung“. Der Heizungs-Abschnitt erscheint immer, auch wenn die Hue Bridge nicht eingerichtet oder nicht erreichbar ist.
+- Heizung ohne Thermostat: Hinweis mit „Thermostat verbinden“ (führt zur Seite „Heizung“).
+- Heizung mit Thermostat: Solltemperatur, Raumtemperatur, Ventil, Batterie, „Kälter“/„Wärmer“, Boost, Warnungen und Fehler-Banner wie auf der Seite „Heizung“, dazu „Heizung aktualisieren“ und „Details öffnen“. Beim Öffnen der Startseite wird der Status gelesen.
+- Reihenfolge im Licht-Abschnitt: Zimmerdecke, Schreibtischlampe, Karte „Alle Lampen“, danach alle weiteren Räume und Zonen alphabetisch. Erkannt werden die Gruppen am Namen (Zimmerdecke/Ceiling, Schreibtisch/Desk).
+- Alle Karten sind standardmäßig zugeklappt, sodass alles auf einer Seite sichtbar ist. Pro Karte auf einen Blick: Glühbirnen-Symbol (gefüllt und farbig = an, Umriss und grau = aus), Name, Anzahl eingeschalteter Lampen und Helligkeit bzw. „Aus“ sowie ein großer Schalter zum Ein-/Ausschalten. Tippen auf die Kartenzeile klappt die Details auf oder zu.
+- Aufgeklappt: Helligkeitsregler (1–100 %), Kacheln der eigenen Voreinstellungen (Farbvorschau, Helligkeit, Farbtemperatur bzw. Farbe), Kacheln der Bridge-Szenen (aktive hervorgehoben) und die Schaltfläche „Details öffnen“ zur Gruppen-Detailseite.
+- Karte „Alle Lampen“: Schalter schaltet alles aus, sobald irgendeine Lampe an ist, sonst alles an; aufgeklappt die großen Schaltflächen „Alle an“ / „Alle aus“ und Statuszeile. Geschaltet wird über die Bridge-Gruppe „alle Lampen“, sonst Raum für Raum.
+- Aktualisieren-Schaltfläche (Licht) in der Titelleiste; Hinweis-Banner, wenn die Bridge gerade nicht erreichbar ist (zuletzt bekannte Zustände bleiben sichtbar).
+
+### Lichter
+
+- Alle Lichter und Gruppen mit Schalter; Detaildialog mit allen Fähigkeiten des Geräts: Helligkeit, Farbtemperatur, Farbe (Farbton), Farbverlauf, Effekt, Dynamik, zeitgesteuerter Effekt, Alert, Signal, Einschaltverhalten. Szenen abrufen.
+
+### Gruppen-Detailseite
+
+- Große Ein/Aus-Schaltfläche, Helligkeitsregler und Farbauswahl für die ganze Gruppe.
+- Farbauswahl (abhängig von den Fähigkeiten der Lampen):
+  - Weißtöne: sechs Kacheln (2200 K bis 6500 K, auf den Bereich der Lampen begrenzt) und ein stufenloser Farbtemperatur-Regler in Kelvin.
+  - Farben: zwölf Farbkacheln rund um den Farbkreis.
+- Voreinstellungen: Tippen wendet an, langes Drücken öffnet den Editor. „Neue Voreinstellung“ startet leer, „Aktuelle speichern“ übernimmt Helligkeit und Farbe der Gruppe.
+- Szenen der Gruppe als Kacheln (Abruf über die Bridge, danach automatische Aktualisierung).
+- Einzelne Lampen der Gruppe als Karten mit Ein/Aus-Schaltfläche und eigenem Helligkeitsregler (nur dimmbare Lampen). Lampen mit Farbe, Farbtemperatur oder Effekten haben eine Palette-Schaltfläche, die einen Dialog mit Farbauswahl und Effekten (z. B. Kerze, Feuer, Prisma; nur von der Lampe unterstützte) öffnet.
+- Existiert die Gruppe nicht mehr auf der Bridge, erscheint ein Hinweis.
+
+### Voreinstellungen (Presets)
+
+- Pro Raum/Zone frei definierbar: Name (Pflicht, max. 40 Zeichen), Helligkeit (1–100 %) und Farbe.
+- Farbmodus: „Nur Helligkeit“ (Farbe bleibt unverändert), „Weiß“ (Farbtemperatur) oder „Farbe“; angeboten wird nur, was die Lampen der Gruppe können.
+- Reihenfolge per Pfeil-Schaltflächen ändern, Löschen mit Bestätigung.
+- Beim ersten Kontakt mit einer Gruppe werden einmalig vier Standard-Voreinstellungen angelegt, angelehnt an die Belegung der Hue-Schalter: „Hell“ (100 %, ca. 3500 K), „Warm“ (100 %, ca. 2150 K), „Abend“ (80 %, ca. 2700 K) und „Gedimmt“ (10 %, ca. 2700 K). Gelöschte Standards kommen nicht zurück.
+- Voreinstellungen werden lokal (Room) gespeichert und bleiben beim Trennen der Bridge erhalten.
+
+### Steuerung und Synchronisation
+
+- Alle Bedienungen wirken sofort in der Oberfläche (optimistische Aktualisierung) und werden gedrosselt an die Bridge gesendet (Gruppen max. alle 400 ms, Lampen alle 150 ms, nur der jeweils neueste Wert).
+- Während die App sichtbar ist, werden die Zustände regelmäßig von der Bridge geladen (Intervall einstellbar); direkt nach einer Bedienung wird 1,5 Sekunden lang nicht überschrieben.
+- Fehler beim Senden erscheinen als Hinweis (Snackbar).
+
+### Heizung (Shelly BLU TRV)
+
+- Eigene Seite „Heizung“ im Seitenmenü (zusätzlich zum Abschnitt auf der Startseite) für Kopplung, Details, Umbenennen und Entfernen. Thermostate werden je nach Verbindungsart über den Server oder direkt per Bluetooth LE gesteuert (ohne Cloud). Direkt am Handy kann ein Thermostat gekoppelt sein, am Server beliebig viele; bei mehreren erscheint oben eine Auswahl (Chips), die gewählte gilt auch für Startseite und Widget. Unter den Werten steht, worüber das Thermostat gesteuert wird (Server, Bluetooth oder Server mit Bluetooth als Ausweichweg).
+- Koppeln: Anleitung auf der Seite (Drehknopf 4× in 10 Sekunden hin und her, Bluetooth-Pairing wählen, bis „bLe“ blinkt). „Thermostat suchen“ fragt die Berechtigungen an und sucht 30 Sekunden (abbrechbar, auch per Zurück). Gelistet werden Shelly-Geräte mit Adresse und Signalstärke, erkannte Thermostate zuerst. „Koppeln“ stößt die Android-Bluetooth-Kopplung an, liest zur Prüfung den Status und speichert das Gerät erst bei Erfolg. Ist der Server verbunden (Automatisch oder Nur Server), sucht und koppelt stattdessen der Raspberry Pi (keine Handy-Berechtigung nötig); ist er nicht erreichbar, sucht im Modus Automatisch das Handy. Weitere Thermostate kommen über „Ventil hinzufügen“ dazu.
+- Anzeige: Solltemperatur (groß), Raumtemperatur, Ventilöffnung, Batteriestand (vom Server bzw. aus den BTHome-Funkmeldungen, solange die Seite offen ist) und Warnungen (nicht kalibriert, nicht montiert, Batterie schwach, externe Temperatur fehlt).
+- Bedienung: „Kälter“/„Wärmer“ in 0,5-°C-Schritten (4–30 °C); mehrere Tipps werden nach 0,9 Sekunden als ein Befehl gesendet, bei Fehlern gilt wieder der letzte bekannte Wert. Boost für 30 Minuten starten und beenden.
+- Der Status wird beim Öffnen der Seite, über „Aktualisieren“ und nach jedem Befehl gelesen; jeder Zugriff baut eine kurze eigene Verbindung auf (ein zweiter Versuch, falls das Thermostat nicht erreichbar ist). „Aktualisieren“ startet auch die Batterie-Überwachung neu, wenn sie z. B. wegen ausgeschaltetem Bluetooth abgebrochen ist; beim Verlassen der Seite endet eine laufende Suche. Im Hintergrund wird nur für das Heizungs-Widget zugegriffen.
+- „Temperatur korrigieren“ (nur auf der Seite „Heizung“): Das Thermostat sitzt am Heizkörper und misst dort oft zu warm. Der Dialog liest Messwert und gespeicherte Korrektur aus dem Thermostat. Man gibt ein, was ein Raumthermometer zeigt (Komma oder Punkt); die App berechnet daraus die neue Korrektur (bisherige Korrektur + Raumthermometer − Messwert, auf 0,1 °C gerundet, höchstens ±12,5 °C, sonst Hinweis und „Übernehmen“ gesperrt) und speichert sie dauerhaft im Thermostat. „Korrektur zurücksetzen“ setzt sie auf 0. Eine aktive Korrektur steht unter der Raumtemperatur („Korrektur: −3,8 °C“), sobald sie in dieser Sitzung gelesen wurde. Das Thermostat übernimmt sie bei seiner nächsten Messung.
+- „Umbenennen“ ändert den Namen (am Server und/oder in der App). „Thermostat entfernen“ (mit Bestätigung) entfernt es vom Server und vergisst es in der App; die Android-Kopplung wird in den Systemeinstellungen entfernt.
+- Fehler (Bluetooth fehlt oder aus, Berechtigung fehlt, Kopplung fehlgeschlagen, nicht gekoppelt, nicht erreichbar, unerwartete Antwort, Befehl abgelehnt) erscheinen als Banner mit technischem Detail.
+- Berechtigungen: Android 12+ „Geräte in der Nähe“; bis Android 11 Standort (nur für die Bluetooth-Suche, Standort muss eingeschaltet sein).
+- Protokoll: JSON-RPC über GATT (`TRV.GetStatus`, `TRV.SetTarget`, `TRV.SetBoost`, `TRV.ClearBoost`, `Temperature.GetConfig`/`Temperature.SetConfig` mit `offset_C`), UUIDs und Ablauf nach Shelly-BLE-Doku (https://shelly-api-docs.shelly.cloud/docs-ble/Devices/BLU_ZB/trv/) und Mongoose OS rpc-gatts (https://github.com/mongoose-os-libs/rpc-gatts).
+
+### Heizungs-Widget
+
+- Homescreen-Widget „Heizung“ (4×2, in der Größe änderbar): Solltemperatur (groß), Raumtemperatur mit Uhrzeit des letzten Abrufs und die Schaltflächen „−“ (0,5 °C kälter), „Boost“ (30 Minuten starten bzw. „Boost aus“) und „+“ (wärmer). Bei aktivem Boost ist die Fläche in der Tertiärfarbe hervorgehoben.
+- Tipps werden sofort angezeigt („Wird gesendet…“); mehrere Temperatur-Tipps werden 1,5 Sekunden gesammelt und als ein Befehl gesendet, Boost sofort. Gesendet wird per WorkManager.
+- Kein unbestätigter Zustand: Nach einem fehlgeschlagenen Zugriff (aus App oder Widget) verschwinden Werte und Schaltflächen; stattdessen „Nicht erreichbar“, „Bluetooth ist aus“, „Thermostat-Fehler“ (Tippen fragt neu ab) bzw. „Tippen, um die App zu öffnen“ (Berechtigung oder Kopplung fehlt). Ohne verbundenes Thermostat „Nicht eingerichtet“ (Tippen öffnet die App).
+- Tippen auf den oberen Bereich fragt den Status neu ab. Solange das Widget liegt, wird zusätzlich alle 15 Minuten gelesen (schont die Thermostat-Batterie). Jeder Zugriff aus der App aktualisiert das Widget ebenfalls.
+
+### Licht-Widgets
+
+- Zwei Homescreen-Widgets (2×1, in der Größe änderbar): „Zimmerdecke“ und „Schreibtischlampe“. Ein Tipp schaltet die Gruppe ein oder aus (wie der Ein/Aus-Schalter am Smart Dimmer) – ohne die App zu öffnen.
+- Der Zustand ist auf den ersten Blick erkennbar: an = auffällige Akzentfläche (Tertiärfarbe) mit dickem Rahmen in der Primärfarbe, größerer gefüllter Glühbirne und größerem „An“; aus = graue Fläche, Umriss-Glühbirne und großes „Aus“.
+- Aktualisierung: Solange mindestens ein Widget auf dem Homescreen liegt, holt ein Hintergrundlauf (WorkManager, sich selbst neu einplanende Einzelaufträge) jede Minute den Zustand von der Bridge. Beim Einschalten des Bildschirms und bei Netzwerkänderungen (neues Standardnetz, z. B. Wechsel zwischen WLAN und Mobilfunk, oder Verlust des Netzes) wird sofort aktualisiert (beides, solange der App-Prozess lebt; sonst greift der Minutentakt), nach erfolgreichem Umschalten nach 3 Sekunden zur Bestätigung. Zusätzlich aktualisieren App-Abrufe und der 15-Minuten-Statistiklauf die Widgets. Im Doze-Modus (Bildschirm lange aus) verschiebt Android die Läufe; sie holen nach, sobald das Gerät wieder aktiv ist. Ist beim Hinzufügen noch nichts bekannt, wird der Zustand einmalig live geholt (bis 4 Sekunden); gelingt das nicht, steht „Tippen zum Schalten“ da.
+- Kein unbestätigter Zustand: Ein Widget zeigt „An“/„Aus“ nur, solange der letzte Abruf erfolgreich war. Schlägt ein Abruf fehl (App, Hintergrundlauf oder Tippen), zeigen beide Widgets statt des letzten bekannten Zustands „Keine Verbindung“ (Bridge nicht erreichbar, Offline-Symbol) bzw. „Bridge-Fehler“ (z. B. Schlüssel abgelehnt, Zertifikat geändert; Fehlersymbol), jeweils in Fehlercontainer-Farben. Ohne verbundene Bridge steht „Nicht eingerichtet“ da. Mit dem nächsten erfolgreichen Abruf kehrt die normale Anzeige zurück.
+- Tippen ohne Verbindung: Zeigt ein Widget „Keine Verbindung“ oder „Bridge-Fehler“, schaltet ein Tipp nicht um, sondern fragt nur den Zustand neu ab – ohne Cooldown. Gelingt der Abruf, erscheint wieder „An“/„Aus“, und erst der nächste Tipp schaltet.
+- Fehlgeschlagenes Umschalten: Das Widget wird für 5 Sekunden rot (Fehlerfarbe, Fehlersymbol) und zählt „Fehlgeschlagen · 5 s … 1 s“ herunter; in dieser Zeit ist es nicht antippbar. Danach wird der Zustand sofort neu abgefragt. Das gilt auch, wenn keine Bridge verbunden ist oder die Gruppe fehlt. Bleibt ein Cooldown durch einen beendeten Prozess hängen, räumt ihn der nächste Hintergrundlauf ab.
+- Doppeltes Tippen: Solange ein Umschalten pro Widget noch läuft, werden weitere Tipps auf dasselbe Widget ignoriert.
+- Die Gruppen werden am Namen erkannt (Zimmerdecke/Ceiling, Schreibtisch/Desk).
+
+### Sensoren
+
+- Eigene Seite im Seitenmenü: eine Karte pro Sensorgerät (z. B. Bewegungsmelder) mit Bewegung (erkannt/keine/deaktiviert/unbekannt), Temperatur (°C), Helligkeit (lx) und Batteriestand.
+- Große Schaltfläche zum Aktivieren/Deaktivieren des Bewegungsmelders; darunter Empfindlichkeit (Regler) sowie Temperatur- und Lichtsensor an/aus, sofern der Melder sie meldet.
+- Weitere batteriebetriebene Geräte (z. B. Schalter, Dimmer) mit Batteriestand; niedrige Stände sind rot markiert.
+
+### Statistik
+
+- Eigene Seite im Seitenmenü mit Zeitraum 24 Std., 7 Tage oder 30 Tage.
+- Überblick: Leuchtdauer gesamt und Anzahl der Einschaltvorgänge.
+- Zeitverlauf: pro Lampe ein Balken über den Zeitraum; helle/dunkle Abschnitte zeigen die Helligkeit, Lücken bedeuten aus.
+- „Einschaltphasen“ je Lampe (neueste zuerst, bis 30): Zeitraum von–bis, Dauer, wodurch ein- und wodurch ausgeschaltet wurde; laufende Phasen sind als „jetzt (an)“ markiert. Helligkeitsänderungen innerhalb einer Phase teilen sie nicht.
+- „Wodurch das Licht eingeschaltet wurde“: Einschaltvorgänge nach Quelle – diese App, Widget, Schalter, Bewegungsmelder, Extern (Hue-App, Alexa, Automationen) und Unbekannt. Die Bridge meldet nicht, wer geschaltet hat: App und Widget sind bekannt, Schalter und Bewegungsmelder werden über ihren Aktivitäts-Zeitstempel in der Zeit seit der letzten Prüfung erkannt, alles Übrige gilt als extern (Alexa lässt sich nicht von der Hue-App unterscheiden). Die erste Beobachtung einer Lampe hat keine Quelle.
+- Nutzung: bei 24 Std. Leuchtdauer nach Tageszeit (24 Balken), bei 7/30 Tagen Leuchtdauer pro Tag.
+- Pro Lampe: Zeit an (mit Anteil), Zeit aus, durchschnittliche Helligkeit bei an, Anzahl Einschaltvorgänge und Helligkeitsverteilung (aus, 1–25, 26–50, 51–75, 76–100 %).
+- Letzte Änderungen: die neuesten 40 Schaltvorgänge mit Zeit, Helligkeit und Quelle.
+- Jedes Ein-/Ausschalten in der App wird sofort in der Reihenfolge des Tippens aufgezeichnet (auch schnelles Aus-/Einschalten zwischen zwei Aktualisierungen); Helligkeits-Regler erst bei der nächsten Aktualisierung.
+- Aufgezeichnet wird bei jeder Aktualisierung, solange die App offen ist, jede Minute, solange ein Widget liegt, und zusätzlich alle 15 Minuten im Hintergrund (WorkManager, Netzwerk nötig). Es werden nur Änderungen gespeichert (lokal in Room, 400 Tage); Zeiten zwischen zwei Beobachtungen gelten als unverändert, sodass Schaltvorgänge zwischen zwei Hintergrundläufen nur ungefähr erfasst werden.
+
+### Benachrichtigung bei externem Schalten
+
+- Jedes Ein- oder Ausschalten einer Lampe, das nicht über die App (inkl. Widgets) ausgelöst wurde, erzeugt eine Benachrichtigung (Lampenname, Quelle: Schalter/Fernbedienung, Bewegungsmelder oder sonstige).
+- Reine Helligkeits-/Farbänderungen und die erste Beobachtung einer Lampe lösen nichts aus.
+- Erkennung beim Abgleich mit der Bridge: im Vordergrund per Auto-Refresh, im Hintergrund jede Minute bei platziertem Widget, sonst alle 15 Minuten (WorkManager-Minimum), daher kann sich die Meldung im Hintergrund verzögern.
+- Android 13+: Berechtigung wird beim Start erfragt; Kanal „Licht geschaltet“ ist in den Systemeinstellungen abschaltbar.
+
+### Routinen
+
+- Liste mit lesbarer Beschreibung (Wann/Dann), aktivieren/deaktivieren, sofort ausführen, löschen.
+- Editor für alle Auslöser, Bedingungen und Aktionen; Reihenfolge der Aktionen änderbar; Server-Validierung mit Hinweisen.
+- KI-Erstellung: Gemini erzeugt eine Routine aus einer Beschreibung in Alltagssprache.
+- Routinen laufen auf dem Server und brauchen eine Server-Verbindung.
+
+### Ereignisse
+
+- Chronologisches Protokoll des Servers mit Quellenfilter und Nachladen.
+
+### Einstellungen
+
+- **Server-Verbindung:** Server-URL und API-Token; die Verbindung wird vor dem Speichern geprüft, das Token verschlüsselt gespeichert (Android Keystore, AES-GCM). Trennen ist möglich.
+- **Verbindungsart:** „Automatisch“ (Standard: Server, wenn erreichbar, sonst direkt), „Nur Server“ oder „Nur direkt“, mit Erklärung und Anzeige des aktuell genutzten Wegs.
+- **Hue Bridge (direkt):** Name, Adresse, Bridge-ID, Verbindungsstatus, Zertifikatsstatus und ggf. Fehlermeldung. „Neu verbinden“ öffnet die Einrichtung; „Bridge trennen“ (mit Bestätigung) löscht den App-Schlüssel vom Gerät.
+- **Hue Bridge am Server:** Suche, Koppeln, App-Key übernehmen, Trennen – für die Bridge-Verbindung des Raspberry Pi.
+- **Standort & Server:** Standort (Sonnenzeiten), Abfrageintervall der Ventile, Aufbewahrung der Ereignisse.
+- **Anzeige:** Design (System/Hell/Dunkel), Aktualisierungsintervall (2, 5, 10 oder 30 Sekunden, Standard 5) und obere Navigationsleiste aus der Lib (einklappbar, Halbkreis-Pfeilsymbol ein/aus, Position links/Mitte/rechts, Wisch-Haltedauer).
+- **Farben:** Farbthemen des WaffleHQ-Designsystems (aus dem Basis-Projekt).
+- **KI-Assistent (Gemini):** eigener API-Schlüssel und Modell für die KI-Erstellung von Routinen.
+- **Lizenzen:** Open-Source-Lizenzen der Bibliotheken und Schriften.
+- **Build-Version:** Zeitstempel des Builds (`BuildConfig.BUILD_TIME_MILLIS`, lokal formatiert); rein informativ.
+
+### Zurück-Verlauf
+
+- Die Zurück-Geste/-Taste macht Aktionen in umgekehrter Reihenfolge rückgängig: zuerst aufgeklappte Karten der Startseite (jeweils eine pro Druck, in Öffnungsreihenfolge), gewählter Statistik-Zeitraum (zurück auf „Tag“) und geöffnetes Seitenmenü, danach der Seitenwechsel.
+- Dialoge schließen sich wie üblich zuerst. Wird eine Aktion manuell zurückgesetzt, verschwindet sie aus dem Verlauf; beim Seitenwechsel zurück werden die Aktionen der Zielseite wieder rückgängig gemacht.
+- Technisch: `BackHistory` + `BackHistoryEffect`, ein zentraler `BackHandler` in `AppNavHost`.
+
+### Sicherheit und Datenschutz
+
+- Verbindung zur Bridge ausschließlich per HTTPS mit gepinntem Zertifikat (SHA-256 des Public Keys, „Trust on first use“); ändert sich das Zertifikat, wird eine neue Kopplung verlangt. Gilt für App und Server.
+- App-Schlüssel und Server-Token werden mit AES-GCM verschlüsselt gespeichert (Schlüssel im Android Keystore); Backups sind deaktiviert.
+- Die App ändert nur Lampen-, Szenen- und Bewegungsmelder-Zustände; die Konfiguration der Bridge (Räume, Szenen, Regeln) wird nicht verändert.
+
+### Sprache und Design
+
+- Alle Texte auf Deutsch, Englisch als Fallback (`values/`), Pluralformen für Anzahlen und Sekunden.
+- WaffleHQ-Designsystem v2.1 aus dem Basis-Projekt (Hell/Dunkel, Farbthemen), Navbar-Collapse und Gemini über die Lib-Module, große Bedienelemente (Schaltflächen 64–76 dp, Kacheln ab 76 dp). Dev-Package über `-PdevPackage=true`.
+
+## Projektspezifische Ausnahmen
+
+- Die App spricht den Server im LAN per HTTP an (Cleartext in der Network-Security-Config erlaubt). Die Bridge wird weiterhin nur per HTTPS mit Pinning angesprochen. Empfohlen ist ein HTTPS-Reverse-Proxy, wenn der Server außerhalb des Heimnetzes erreichbar sein soll.
+- Hue-Lampen werden generisch über ihre gemeldeten Fähigkeiten unterstützt; es gibt keine modellspezifische Sonderbehandlung.
+- Package `com.wafflehq.lightdeck`, Datenbankdatei `lightdeck.db`, DataStore-Namen, Keystore-Alias sowie Widget- und Worker-Klassennamen behalten die Lightdeck-Namen, damit das Update die Daten übernimmt.
+- Unterhalb von Android 13 sind für GATT-Lesen und -Schreiben nur die als veraltet markierten Bluetooth-APIs verfügbar; sie werden ausschließlich dort in `AndroidGattLink` genutzt.
+- Die dünnen Android-Bluetooth-Adapter (`data/trv/Android*`), Widgets und Worker sind von der Coverage ausgenommen; Protokoll und Logik darüber sind getestet.
+- Eigener `X509TrustManager` (`PinningTrustManager` in `core`) ist nötig, weil die Bridge ein selbst signiertes Zertifikat nutzt; er prüft den gepinnten Schlüssel strikt.
+- `google-http-client` (Lint-Warnung „TrustAllX509TrustManager“) kommt transitiv über die Settings-Lib (Google-Drive-Backup) und wird von der App nicht genutzt.
+- Lampen-Vorschaufarben werden aus den Bridge-Daten berechnet; Homescreen-Widgets nutzen Glance mit `GlanceTheme`-Farben (siehe `styling-exceptions.md`).
+- Die gleichzeitige Bluetooth-Kopplung eines Thermostats mit Raspberry Pi und Handy ist nicht am echten Gerät geprüft.

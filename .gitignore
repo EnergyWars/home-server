@@ -1,0 +1,50 @@
+# Gradle
+.gradle/
+build/
+**/build/
+
+# Android Studio
+.idea/
+*.iml
+local.properties
+
+# Keystore
+*.jks
+*.keystore
+keystore.properties
+
+# Build-Artefakte
+*.apk
+*.aab
+captures/
+.cxx/
+.externalNativeBuild/
+
+# Kotlin
+.kotlin
+.kotlin/*
+
+# JVM
+java_pid*
+*.hprof
+
+# Lokale Arbeitsdateien
+dev/*
+.claude/worktrees/
+
+# Python
+__pycache__/
+*.pyc
+
+# Betriebssystem
+.DS_Store
+Thumbs.db
+
+# Geheimnisse
+.env
+*.env
+
+# Server-Laufzeitdaten
+server/data/
+*.db
+*.db-journal

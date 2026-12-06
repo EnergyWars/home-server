@@ -1,0 +1,123 @@
+{
+  "errors": [],
+  "data": [
+    {
+      "id": "dev-bridge", "type": "device",
+      "product_data": {"model_id": "BSB002", "manufacturer_name": "Signify Netherlands B.V.", "product_name": "Hue Bridge", "product_archetype": "bridge_v2", "software_version": "1.70.0"},
+      "metadata": {"name": "Hue Bridge", "archetype": "bridge_v2"},
+      "services": [{"rid": "bridge-1", "rtype": "bridge"}]
+    },
+    {"id": "bridge-1", "type": "bridge", "bridge_id": "001788fffe000001", "owner": {"rid": "dev-bridge", "rtype": "device"}},
+    {
+      "id": "dev-strip", "type": "device",
+      "product_data": {"model_id": "LCX004", "manufacturer_name": "Signify Netherlands B.V.", "product_name": "Hue gradient lightstrip", "product_archetype": "hue_lightstrip", "software_version": "1.122.2"},
+      "metadata": {"name": "Wohnzimmer Strip", "archetype": "hue_lightstrip"},
+      "services": [
+        {"rid": "light-strip", "rtype": "light"},
+        {"rid": "zb-strip", "rtype": "zigbee_connectivity"}
+      ]
+    },
+    {"id": "zb-strip", "type": "zigbee_connectivity", "owner": {"rid": "dev-strip", "rtype": "device"}, "status": "connected"},
+    {
+      "id": "light-strip", "type": "light",
+      "owner": {"rid": "dev-strip", "rtype": "device"},
+      "metadata": {"name": "Wohnzimmer Strip", "archetype": "hue_lightstrip"},
+      "on": {"on": true},
+      "dimming": {"brightness": 62.5, "min_dim_level": 0.2},
+      "color_temperature": {"mirek": null, "mirek_valid": false, "mirek_schema": {"mirek_minimum": 153, "mirek_maximum": 500}},
+      "color": {"xy": {"x": 0.4573, "y": 0.41}, "gamut_type": "C"},
+      "gradient": {"points": [{"color": {"xy": {"x": 0.2, "y": 0.3}}}, {"color": {"xy": {"x": 0.5, "y": 0.4}}}], "points_capable": 5, "mode": "interpolated_palette", "mode_values": ["interpolated_palette", "random_pixelated"]},
+      "dynamics": {"status": "none", "speed": 0.4, "speed_valid": true},
+      "alert": {"action_values": ["breathe"]},
+      "signaling": {"signal_values": ["no_signal", "on_off", "alternating"]},
+      "effects": {"status": "no_effect", "status_values": ["no_effect", "candle", "fire"], "effect_values": ["no_effect", "candle", "fire"]},
+      "effects_v2": {"action": {"effect_values": ["no_effect", "candle", "fire", "sparkle", "prism"]}, "status": {"effect": "candle", "effect_values": ["no_effect", "candle", "fire", "sparkle", "prism"]}},
+      "timed_effects": {"effect": "no_effect", "status_values": ["no_effect", "sunrise", "sunset"]},
+      "powerup": {"preset": "custom", "configured": true, "on": {"mode": "on", "on": {"on": true}}, "dimming": {"mode": "dimming", "dimming": {"brightness": 80.0}}, "color": {"mode": "color_temperature", "color_temperature": {"mirek": 366}}}
+    },
+    {
+      "id": "dev-bulb", "type": "device",
+      "product_data": {"model_id": "LTW001", "manufacturer_name": "Signify Netherlands B.V.", "product_name": "Hue white ambiance", "product_archetype": "classic_bulb", "software_version": "1.0"},
+      "metadata": {"name": "Flurlampe", "archetype": "classic_bulb"},
+      "services": [{"rid": "light-bulb", "rtype": "light"}, {"rid": "zb-bulb", "rtype": "zigbee_connectivity"}]
+    },
+    {"id": "zb-bulb", "type": "zigbee_connectivity", "owner": {"rid": "dev-bulb", "rtype": "device"}, "status": "connectivity_issue"},
+    {
+      "id": "light-bulb", "type": "light",
+      "owner": {"rid": "dev-bulb", "rtype": "device"},
+      "metadata": {"name": "Flurlampe", "archetype": "classic_bulb"},
+      "on": {"on": false},
+      "dimming": {"brightness": 30.0},
+      "color_temperature": {"mirek": 366, "mirek_valid": true, "mirek_schema": {"mirek_minimum": 153, "mirek_maximum": 454}},
+      "effects": {"status": "no_effect", "status_values": ["no_effect", "candle"]}
+    },
+    {
+      "id": "room-living", "type": "room",
+      "metadata": {"name": "Wohnzimmer", "archetype": "living_room"},
+      "children": [{"rid": "dev-strip", "rtype": "device"}],
+      "services": [{"rid": "gl-living", "rtype": "grouped_light"}]
+    },
+    {"id": "gl-living", "type": "grouped_light", "owner": {"rid": "room-living", "rtype": "room"}, "on": {"on": true}, "dimming": {"brightness": 62.5}},
+    {
+      "id": "zone-hall", "type": "zone",
+      "metadata": {"name": "Flur", "archetype": "hallway"},
+      "children": [{"rid": "light-bulb", "rtype": "light"}],
+      "services": [{"rid": "gl-hall", "rtype": "grouped_light"}]
+    },
+    {"id": "gl-hall", "type": "grouped_light", "owner": {"rid": "zone-hall", "rtype": "zone"}, "on": {"on": false}},
+    {"id": "home-1", "type": "bridge_home", "children": [{"rid": "room-living", "rtype": "room"}], "services": [{"rid": "gl-home", "rtype": "grouped_light"}]},
+    {"id": "gl-home", "type": "grouped_light", "owner": {"rid": "home-1", "rtype": "bridge_home"}, "on": {"on": true}},
+    {"id": "gl-orphan", "type": "grouped_light", "owner": {"rid": "x", "rtype": "entertainment_configuration"}, "on": {"on": true}},
+    {
+      "id": "scene-read", "type": "scene",
+      "metadata": {"name": "Lesen"},
+      "group": {"rid": "room-living", "rtype": "room"},
+      "status": {"active": "static"},
+      "speed": 0.5,
+      "actions": [{"target": {"rid": "light-bulb", "rtype": "light"}, "action": {"on": {"on": true}, "dimming": {"brightness": 40.0}, "color_temperature": {"mirek": 366}}}]
+    },
+    {"id": "scene-relax", "type": "scene", "metadata": {"name": "Entspannen"}, "group": {"rid": "room-living", "rtype": "room"}, "status": {"active": "inactive"}, "actions": [{"target": {"rid": "light-strip", "rtype": "light"}, "action": {"color": {"xy": {"x": 0.5, "y": 0.4}}}}]},
+    {
+      "id": "dev-motion", "type": "device",
+      "product_data": {"model_id": "SML003", "manufacturer_name": "Signify Netherlands B.V.", "product_name": "Hue motion sensor", "product_archetype": "unknown_archetype", "software_version": "2.53.6"},
+      "metadata": {"name": "Bewegungsmelder Flur", "archetype": "unknown_archetype"},
+      "services": [
+        {"rid": "motion-1", "rtype": "motion"},
+        {"rid": "temp-1", "rtype": "temperature"},
+        {"rid": "ll-1", "rtype": "light_level"},
+        {"rid": "power-1", "rtype": "device_power"},
+        {"rid": "zb-motion", "rtype": "zigbee_connectivity"}
+      ]
+    },
+    {"id": "zb-motion", "type": "zigbee_connectivity", "owner": {"rid": "dev-motion", "rtype": "device"}, "status": "connected"},
+    {
+      "id": "motion-1", "type": "motion", "owner": {"rid": "dev-motion", "rtype": "device"}, "enabled": true,
+      "motion": {"motion": false, "motion_valid": true, "motion_report": {"changed": "2026-12-05T10:00:00.000Z", "motion": false}},
+      "sensitivity": {"status": "set", "sensitivity": 2, "sensitivity_max": 4}
+    },
+    {
+      "id": "temp-1", "type": "temperature", "owner": {"rid": "dev-motion", "rtype": "device"}, "enabled": true,
+      "temperature": {"temperature": 21.0, "temperature_valid": true, "temperature_report": {"changed": "2026-12-05T10:00:00.000Z", "temperature": 21.37}}
+    },
+    {
+      "id": "ll-1", "type": "light_level", "owner": {"rid": "dev-motion", "rtype": "device"}, "enabled": false,
+      "light": {"light_level": 10000, "light_level_valid": true, "light_level_report": {"changed": "2026-12-05T10:00:00.000Z", "light_level": 20001}}
+    },
+    {"id": "power-1", "type": "device_power", "owner": {"rid": "dev-motion", "rtype": "device"}, "power_state": {"battery_state": "normal", "battery_level": 87}},
+    {
+      "id": "dev-dimmer", "type": "device",
+      "product_data": {"model_id": "RWL022", "manufacturer_name": "Signify Netherlands B.V.", "product_name": "Hue dimmer switch", "product_archetype": "unknown_archetype", "software_version": "2.44.0"},
+      "metadata": {"name": "Dimmer", "archetype": "unknown_archetype"},
+      "services": [{"rid": "btn-1", "rtype": "button"}, {"rid": "btn-2", "rtype": "button"}, {"rid": "power-2", "rtype": "device_power"}]
+    },
+    {"id": "power-2", "type": "device_power", "owner": {"rid": "dev-dimmer", "rtype": "device"}, "power_state": {"battery_state": "low", "battery_level": 12}},
+    {"id": "btn-1", "type": "button", "owner": {"rid": "dev-dimmer", "rtype": "device"}, "metadata": {"control_id": 1}, "button": {"last_event": "short_release", "button_report": {"updated": "2026-12-05T09:00:00.000Z", "event": "short_release"}}},
+    {"id": "btn-2", "type": "button", "owner": {"rid": "dev-dimmer", "rtype": "device"}, "metadata": {"control_id": 4}, "button": {}},
+    {
+      "id": "dev-plug", "type": "device",
+      "product_data": {"model_id": "X", "manufacturer_name": "Other", "product_name": "Thing", "software_version": "1"},
+      "metadata": {"name": "Ding", "archetype": "plug"},
+      "services": [{"rid": "x-1", "rtype": "entertainment"}]
+    }
+  ]
+}
