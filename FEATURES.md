@@ -5,7 +5,7 @@ Raspberry-Pi-Server für Philips Hue und Shelly BLU TRV plus Android-App „Home
 ## Server (Raspberry Pi)
 
 ### Betrieb
-- Läuft dauerhaft als systemd-Dienst `home-server.service` mit dem Systembenutzer `homeserver` (Gruppe `bluetooth`). Installation über `deploy/install.sh`.
+- Läuft dauerhaft als systemd-Dienst `home-server.service` mit dem Systembenutzer `homeserver` (Gruppe `bluetooth`). Installation über `deploy/install.sh`. Update per `make deploy` (Build, SSH-Kopie, Installation, Health-Check); `install.sh` installiert Java 21 und aktiviert Bluetooth (rfkill) bei Bedarf.
 - Konfiguration per Umgebung (`/etc/home-server/home-server.env`): Host, Port, Datenverzeichnis, API-Token, Bluetooth an/aus, Adapter, GATT-Blockgröße.
 - Das API-Token wird beim ersten Start erzeugt (`<Datenverzeichnis>/api-token`), wenn keins vorgegeben ist. Ein eigenes Token braucht mindestens 24 Zeichen.
 - SQLite-Datenbank mit versionierten Migrationen für Einstellungen, Routinen, Ventile und Ereignisse.

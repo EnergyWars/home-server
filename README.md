@@ -19,12 +19,16 @@ Zum Server gehört die Android-App „HomeDeck“ (`app/`). Sie ersetzt Lightdec
 | `app/` | Android-App „HomeDeck“ (Jetpack Compose, WaffleHQ-Theme), Application-ID `com.wafflehq.lightdeck` |
 | `deploy/` | systemd-Unit, Installationsskript und Beispiel-Konfiguration |
 
+## Update per Make
+
+`make deploy` baut das Paket, kopiert es per SSH auf den Server (`SERVER_HOST`, Standard `simon@192.168.2.191`), installiert es und prüft `/health`. Weitere Ziele: `make deploy-only` (vorhandenes Paket), `make health`, `make status`, `make logs`, `make restart`, `make token`.
+
 ## Raspberry Pi einrichten
 
 Voraussetzungen:
 
 - Raspberry Pi OS (Bookworm oder neuer) mit BlueZ (`bluetoothd`).
-- Java 17 oder neuer: `sudo apt install openjdk-17-jre-headless`.
+- Java 17 oder neuer (das Installationsskript installiert bei Bedarf `openjdk-21-jre-headless`).
 
 1. Paket bauen (auf dem Entwicklungsrechner):
    ```bash

@@ -19,8 +19,8 @@ CONF_DIR=/etc/home-server
 SERVICE_USER=homeserver
 
 if ! command -v java >/dev/null 2>&1; then
-  echo "Java fehlt. Installieren mit: sudo apt install openjdk-17-jre-headless" >&2
-  exit 1
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openjdk-21-jre-headless
 fi
 JAVA_MAJOR=$(java -XshowSettings:properties -version 2>&1 | awk -F= '/java.specification.version/ {gsub(/ /,"",$2); print $2}')
 if [[ "${JAVA_MAJOR%%.*}" -lt 17 ]]; then
@@ -38,6 +38,16 @@ fi
 install -d -m 0755 "$APP_DIR"
 install -d -m 0700 -o "$SERVICE_USER" -g "$SERVICE_USER" "$DATA_DIR"
 install -d -m 0750 -g "$SERVICE_USER" "$CONF_DIR"
+
+if ! command -v rfkill >/dev/null 2>&1; then
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq rfkill || true
+fi
+if command -v rfkill >/dev/null 2>&1; then
+  rfkill unblock bluetooth || true
+fi
+if command -v bluetoothctl >/dev/null 2>&1; then
+  bluetoothctl power on >/dev/null 2>&1 || true
+fi
 
 systemctl stop home-server.service 2>/dev/null || true
 rm -rf "${APP_DIR:?}"/*

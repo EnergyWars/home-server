@@ -35,7 +35,7 @@ Gradle 9.9.1 (Wrapper `gradlew` → `gradlew_` im systemd-Slice wie base-project
 
 | Feature | Status | Dateien |
 |---|---|---|
-| Server: Betrieb, Persistenz, Hue, Ventile, Routinen, Ereignisse, REST | fertig | `server/...`, `core/...`, `shared/...`, `deploy/*` |
+| Server: Betrieb, Persistenz, Hue, Ventile, Routinen, Ereignisse, REST | fertig | `server/...`, `core/...`, `shared/...`, `deploy/*`, `Makefile` (deploy, health, status, logs, restart, token) |
 | Gemeinsame Protokoll-Clients | fertig | `core/src/main/...` |
 | App: Verbindungsart Auto/Server/Direkt mit Fallback | fertig | `data/connection/*`, `data/hue/*`, `di/AppModule.kt`, `ui/settings/ConnectionModeScreen.kt` |
 | App: Zuhause, Gruppen, Presets, Licht-Widgets, Statistik, Benachrichtigungen | fertig | `ui/home/*`, `ui/group/*`, `ui/widget/*`, `ui/statistics/*`, `data/history/*`, `data/widget/*`, `data/db/*` |
