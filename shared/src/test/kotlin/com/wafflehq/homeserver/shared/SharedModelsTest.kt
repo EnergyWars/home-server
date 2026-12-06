@@ -102,6 +102,8 @@ class SharedModelsTest {
         assertEquals("/api/v1/valves/v/refresh", ApiRoutes.valveRefresh("v"))
         assertEquals("/api/v1/valves/v/target", ApiRoutes.valveTarget("v"))
         assertEquals("/api/v1/valves/v/boost", ApiRoutes.valveBoost("v"))
+        assertEquals("/api/v1/valves/v/position", ApiRoutes.valvePosition("v"))
+        assertEquals("/api/v1/valves/v/lock", ApiRoutes.valveLock("v"))
         assertEquals("/api/v1/valves/v/offset", ApiRoutes.valveOffset("v"))
         assertEquals("/api/v1/routines/r", ApiRoutes.routine("r"))
         assertEquals("/api/v1/routines/r/run", ApiRoutes.routineRun("r"))

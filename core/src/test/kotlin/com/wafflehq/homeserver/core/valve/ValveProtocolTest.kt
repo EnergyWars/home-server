@@ -74,6 +74,27 @@ class ShellyRpcTest {
     }
 
     @Test
+    fun `client switches between position and thermostat mode`() = runTest {
+        val radio = FakeBleRadio(device)
+        val client = ShellyValveClient(radio, ValveClientTiming(pollIntervalMs = 1))
+        assertEquals(0, client.setPosition(ADDRESS, -10).valvePercent)
+        assertTrue(!device.thermostatEnabled)
+        assertEquals(100, client.setPosition(ADDRESS, 250).valvePercent)
+        assertEquals(40, client.setPosition(ADDRESS, 40).valvePercent)
+        client.resumeThermostat(ADDRESS)
+        assertTrue(device.thermostatEnabled)
+    }
+
+    @Test
+    fun `client toggles the child lock`() = runTest {
+        val client = ShellyValveClient(FakeBleRadio(device), ValveClientTiming(pollIntervalMs = 1))
+        client.setChildLock(ADDRESS, true)
+        assertTrue(device.childLock)
+        client.setChildLock(ADDRESS, false)
+        assertTrue(!device.childLock)
+    }
+
+    @Test
     fun `client retries once when unreachable`() = runTest {
         val radio = FakeBleRadio(device).apply { connectFailures = 1 }
         ShellyValveClient(radio, ValveClientTiming(pollIntervalMs = 1)).readStatus(ADDRESS)

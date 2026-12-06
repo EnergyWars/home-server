@@ -36,6 +36,9 @@ import com.wafflehq.homeserver.shared.routine.TimeWindowCondition
 import com.wafflehq.homeserver.shared.routine.TriggerDto
 import com.wafflehq.homeserver.shared.routine.ValveBoostAction
 import com.wafflehq.homeserver.shared.routine.ValveBoostStopAction
+import com.wafflehq.homeserver.shared.routine.ValveLockAction
+import com.wafflehq.homeserver.shared.routine.ValvePositionAction
+import com.wafflehq.homeserver.shared.routine.ValveThermostatAction
 import com.wafflehq.homeserver.shared.routine.ValveTargetAction
 import com.wafflehq.homeserver.shared.routine.WeekdayCondition
 import kotlin.test.Test
@@ -207,6 +210,42 @@ class RoutineValidatorTest {
                 RoutineIssueCode.DELAY_OUT_OF_RANGE,
             ),
             issues,
+        )
+    }
+
+    @Test
+    fun `valve position and lock actions are checked`() {
+        val valid = codes(
+            routine(
+                actions = listOf(
+                    ValvePositionAction("v", 0),
+                    ValvePositionAction("v", 100),
+                    ValveThermostatAction("v"),
+                    ValveLockAction("v", true),
+                ),
+            ),
+        )
+        assertEquals(emptyList(), valid)
+        val invalid = codes(
+            routine(
+                actions = listOf(
+                    ValvePositionAction("v", 101),
+                    ValvePositionAction("v", -1),
+                    ValvePositionAction("", 10),
+                    ValveThermostatAction(""),
+                    ValveLockAction("", false),
+                ),
+            ),
+        )
+        assertEquals(
+            listOf(
+                RoutineIssueCode.VALUE_OUT_OF_RANGE,
+                RoutineIssueCode.VALUE_OUT_OF_RANGE,
+                RoutineIssueCode.MISSING_REFERENCE,
+                RoutineIssueCode.MISSING_REFERENCE,
+                RoutineIssueCode.MISSING_REFERENCE,
+            ),
+            invalid,
         )
     }
 

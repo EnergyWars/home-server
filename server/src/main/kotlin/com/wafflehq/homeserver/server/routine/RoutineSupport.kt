@@ -25,7 +25,10 @@ import com.wafflehq.homeserver.shared.routine.TemperatureSource
 import com.wafflehq.homeserver.shared.routine.TimeWindowCondition
 import com.wafflehq.homeserver.shared.routine.ValveBoostAction
 import com.wafflehq.homeserver.shared.routine.ValveBoostStopAction
+import com.wafflehq.homeserver.shared.routine.ValveLockAction
+import com.wafflehq.homeserver.shared.routine.ValvePositionAction
 import com.wafflehq.homeserver.shared.routine.ValveTargetAction
+import com.wafflehq.homeserver.shared.routine.ValveThermostatAction
 import com.wafflehq.homeserver.shared.routine.Weekday
 import com.wafflehq.homeserver.shared.routine.WeekdayCondition
 import com.wafflehq.homeserver.shared.util.TimeOfDay
@@ -63,6 +66,9 @@ class HomeActionExecutor(private val hue: HueService, private val valves: ValveS
             is ValveTargetAction -> valves.setTarget(action.address, action.celsius)
             is ValveBoostAction -> valves.startBoost(action.address, action.durationSeconds)
             is ValveBoostStopAction -> valves.stopBoost(action.address)
+            is ValvePositionAction -> valves.setPosition(action.address, action.percent)
+            is ValveThermostatAction -> valves.resumeThermostat(action.address)
+            is ValveLockAction -> valves.setChildLock(action.address, action.locked)
             is MotionSensorAction -> hue.updateMotionSensor(action.sensorId, MotionSensorSettingsDto(enabled = action.enabled))
             is DelayAction -> Unit
         }

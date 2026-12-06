@@ -121,6 +121,8 @@
     <string name="field_scene">Scene</string>
     <string name="field_valve">Valve</string>
     <string name="field_sensor_enabled">Enable sensor</string>
+    <string name="field_percent">Opening in percent</string>
+    <string name="field_lock_enabled">Child lock active</string>
     <string name="field_brightness_optional">Brightness in % (optional)</string>
     <string name="field_mirek_optional">Color temperature in mirek (optional)</string>
     <string name="field_unchanged">Unchanged</string>
@@ -146,6 +148,9 @@
     <string name="action_valve_target">Set target temperature</string>
     <string name="action_valve_boost">Start boost</string>
     <string name="action_valve_boost_stop">Stop boost</string>
+    <string name="action_valve_position">Set valve opening</string>
+    <string name="action_valve_thermostat">Resume temperature control</string>
+    <string name="action_valve_lock">Child lock on or off</string>
     <string name="action_motion_sensor">Switch motion sensor</string>
     <string name="action_delay">Wait</string>
     <string name="sun_sunrise">sunrise</string>
@@ -200,6 +205,10 @@
     <string name="desc_action_valve_target">%1$s to %2$s °C</string>
     <string name="desc_action_valve_boost">boost %1$s for %2$d min</string>
     <string name="desc_action_valve_boost_stop">stop boost %1$s</string>
+    <string name="desc_action_valve_position">%1$s opening %2$d %%</string>
+    <string name="desc_action_valve_thermostat">%1$s back to temperature control</string>
+    <string name="desc_action_valve_lock_on">lock %1$s</string>
+    <string name="desc_action_valve_lock_off">unlock %1$s</string>
     <string name="desc_action_sensor_on">enable %1$s</string>
     <string name="desc_action_sensor_off">disable %1$s</string>
     <string name="desc_action_delay">wait %1$d s</string>

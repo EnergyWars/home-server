@@ -74,12 +74,19 @@ class FakeValveDevice(
     var position: Int = 35,
     var boost: Boolean = false,
     var offset: Double = 0.0,
+    var thermostatEnabled: Boolean = true,
+    var childLock: Boolean = false,
     var errors: List<String> = emptyList(),
 ) {
     val calls = mutableListOf<String>()
     var rejectMethod: String? = null
     var garbageResponse = false
     var silent = false
+
+    private fun rpcError(id: Int): String = buildJsonObject {
+        put("id", id)
+        put("error", buildJsonObject { put("code", -103); put("message", "rejected") })
+    }.toString()
 
     fun handle(request: JsonObject): String {
         val method = (request["method"] as JsonPrimitive).content
@@ -105,6 +112,20 @@ class FakeValveDevice(
             "TRV.SetTarget" -> {
                 target = (params["target_C"] as JsonPrimitive).content.toDouble()
                 null
+            }
+            "TRV.SetConfig" -> {
+                thermostatEnabled = ((params["config"] as JsonObject)["enable"] as JsonPrimitive).content.toBoolean()
+                buildJsonObject { put("restart_required", false) }
+            }
+            "TRV.SetPosition" -> {
+                if (thermostatEnabled) return rpcError(id)
+                position = (params["pos"] as JsonPrimitive).content.toInt()
+                null
+            }
+            "Sys.SetConfig" -> {
+                val ui = (params["config"] as JsonObject)["ui"] as JsonObject
+                childLock = (ui["lock"] as JsonPrimitive).content.toBoolean()
+                buildJsonObject { put("restart_required", false) }
             }
             "TRV.SetBoost" -> {
                 boost = true

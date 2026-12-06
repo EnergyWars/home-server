@@ -33,6 +33,8 @@ object ApiRoutes {
     fun valveRefresh(address: String) = "$VALVES/$address/refresh"
     fun valveTarget(address: String) = "$VALVES/$address/target"
     fun valveBoost(address: String) = "$VALVES/$address/boost"
+    fun valvePosition(address: String) = "$VALVES/$address/position"
+    fun valveLock(address: String) = "$VALVES/$address/lock"
     fun valveOffset(address: String) = "$VALVES/$address/offset"
     fun routine(id: String) = "$ROUTINES/$id"
     fun routineRun(id: String) = "$ROUTINES/$id/run"

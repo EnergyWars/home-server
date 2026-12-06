@@ -33,6 +33,9 @@ import com.wafflehq.homeserver.shared.routine.TimeWindowCondition
 import com.wafflehq.homeserver.shared.routine.TriggerDto
 import com.wafflehq.homeserver.shared.routine.ValveBoostAction
 import com.wafflehq.homeserver.shared.routine.ValveBoostStopAction
+import com.wafflehq.homeserver.shared.routine.ValveLockAction
+import com.wafflehq.homeserver.shared.routine.ValvePositionAction
+import com.wafflehq.homeserver.shared.routine.ValveThermostatAction
 import com.wafflehq.homeserver.shared.routine.ValveTargetAction
 import com.wafflehq.homeserver.shared.routine.WeekdayCondition
 import com.wafflehq.homeserver.shared.routine.Weekday
@@ -96,6 +99,11 @@ object RoutineTemplates {
             ValveBoostAction(first(it, RefKind.VALVE), ValveLimits.DEFAULT_BOOST_SECONDS)
         },
         ItemType(ValveBoostStopAction::class, R.string.action_valve_boost_stop) { ValveBoostStopAction(first(it, RefKind.VALVE)) },
+        ItemType(ValvePositionAction::class, R.string.action_valve_position) {
+            ValvePositionAction(first(it, RefKind.VALVE), ValveLimits.DEFAULT_POSITION_PERCENT)
+        },
+        ItemType(ValveThermostatAction::class, R.string.action_valve_thermostat) { ValveThermostatAction(first(it, RefKind.VALVE)) },
+        ItemType(ValveLockAction::class, R.string.action_valve_lock) { ValveLockAction(first(it, RefKind.VALVE), true) },
         ItemType(MotionSensorAction::class, R.string.action_motion_sensor) { MotionSensorAction(first(it, RefKind.MOTION), false) },
         ItemType(DelayAction::class, R.string.action_delay) { DelayAction(DEFAULT_DELAY) },
     )

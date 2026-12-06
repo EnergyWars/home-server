@@ -98,7 +98,7 @@ Das TLS-Zertifikat der Bridge wird beim ersten Kontakt gepinnt (Trust on first u
 | Server | `GET /api/v1/status`, `GET/PUT /api/v1/settings` |
 | Bridge | `GET/DELETE /api/v1/hue/bridge`, `POST /api/v1/hue/discover`, `POST /api/v1/hue/pair`, `POST /api/v1/hue/app-key`, `POST /api/v1/hue/refresh` |
 | Hue | `GET /api/v1/hue/snapshot`, `GET /api/v1/devices`, `GET /api/v1/lights[/{id}]`, `PUT /api/v1/lights/{id}/state`, `GET /api/v1/groups`, `PUT /api/v1/groups/{id}/state`, `GET /api/v1/scenes`, `POST /api/v1/scenes/{id}/recall?brightness=&transitionMs=`, `GET /api/v1/sensors/motion[/{id}]`, `PATCH /api/v1/sensors/motion/{id}`, `GET /api/v1/buttons` |
-| Ventile | `GET/POST /api/v1/valves`, `POST /api/v1/valves/scan`, `GET/PATCH/DELETE /api/v1/valves/{mac}`, `POST /api/v1/valves/{mac}/refresh`, `PUT /api/v1/valves/{mac}/target`, `POST/DELETE /api/v1/valves/{mac}/boost`, `GET/PUT /api/v1/valves/{mac}/offset` |
+| Ventile | `GET/POST /api/v1/valves`, `POST /api/v1/valves/scan`, `GET/PATCH/DELETE /api/v1/valves/{mac}`, `POST /api/v1/valves/{mac}/refresh`, `PUT /api/v1/valves/{mac}/target`, `POST/DELETE /api/v1/valves/{mac}/boost`, `GET/PUT /api/v1/valves/{mac}/offset`, `PUT/DELETE /api/v1/valves/{mac}/position` (feste Öffnung / zurück zur Temperaturregelung), `PUT /api/v1/valves/{mac}/lock` (Kindersicherung) |
 | Routinen | `GET/POST /api/v1/routines`, `POST /api/v1/routines/validate`, `GET/PUT/DELETE /api/v1/routines/{id}`, `POST /api/v1/routines/{id}/run` |
 | Ereignisse | `GET /api/v1/events?limit=&before=&source=`, `GET /api/v1/events/stream` (Server-Sent Events) |
 

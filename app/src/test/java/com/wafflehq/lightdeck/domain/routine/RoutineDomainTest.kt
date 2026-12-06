@@ -31,6 +31,9 @@ import com.wafflehq.homeserver.shared.routine.TimeTrigger
 import com.wafflehq.homeserver.shared.routine.TimeWindowCondition
 import com.wafflehq.homeserver.shared.routine.ValveBoostAction
 import com.wafflehq.homeserver.shared.routine.ValveBoostStopAction
+import com.wafflehq.homeserver.shared.routine.ValveLockAction
+import com.wafflehq.homeserver.shared.routine.ValvePositionAction
+import com.wafflehq.homeserver.shared.routine.ValveThermostatAction
 import com.wafflehq.homeserver.shared.routine.ValveTargetAction
 import com.wafflehq.homeserver.shared.routine.Weekday
 import com.wafflehq.homeserver.shared.routine.WeekdayCondition
@@ -189,6 +192,10 @@ class RoutineDescriberTest {
         assertEquals(UiText.Res(R.string.desc_action_valve_target, valve, "21"), describer.action(ValveTargetAction(ServerTestData.VALVE_ADDRESS, 21.0)))
         assertEquals(UiText.Res(R.string.desc_action_valve_boost, valve, 30), describer.action(ValveBoostAction(ServerTestData.VALVE_ADDRESS, 1800)))
         assertEquals(UiText.Res(R.string.desc_action_valve_boost_stop, valve), describer.action(ValveBoostStopAction(ServerTestData.VALVE_ADDRESS)))
+        assertEquals(UiText.Res(R.string.desc_action_valve_position, valve, 0), describer.action(ValvePositionAction(ServerTestData.VALVE_ADDRESS, 0)))
+        assertEquals(UiText.Res(R.string.desc_action_valve_thermostat, valve), describer.action(ValveThermostatAction(ServerTestData.VALVE_ADDRESS)))
+        assertEquals(UiText.Res(R.string.desc_action_valve_lock_on, valve), describer.action(ValveLockAction(ServerTestData.VALVE_ADDRESS, true)))
+        assertEquals(UiText.Res(R.string.desc_action_valve_lock_off, valve), describer.action(ValveLockAction(ServerTestData.VALVE_ADDRESS, false)))
         assertEquals(UiText.Res(R.string.desc_action_sensor_on, sensor), describer.action(MotionSensorAction("motion-1", true)))
         assertEquals(UiText.Res(R.string.desc_action_sensor_off, sensor), describer.action(MotionSensorAction("motion-1", false)))
         assertEquals(UiText.Res(R.string.desc_action_delay, 60), describer.action(DelayAction(60)))
@@ -242,6 +249,9 @@ class RoutineTemplatesTest {
         }
         assertEquals(MotionTrigger("motion-1"), RoutineTemplates.triggers[3].create(refs))
         assertEquals(ValveTargetAction(ServerTestData.VALVE_ADDRESS, 20.0), RoutineTemplates.actions[2].create(refs))
+        assertEquals(ValvePositionAction(ServerTestData.VALVE_ADDRESS, 0), RoutineTemplates.actions[5].create(refs))
+        assertEquals(ValveThermostatAction(ServerTestData.VALVE_ADDRESS), RoutineTemplates.actions[6].create(refs))
+        assertEquals(ValveLockAction(ServerTestData.VALVE_ADDRESS, true), RoutineTemplates.actions[7].create(refs))
     }
 
     @Test

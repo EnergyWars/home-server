@@ -121,6 +121,8 @@
     <string name="field_scene">Szene</string>
     <string name="field_valve">Ventil</string>
     <string name="field_sensor_enabled">Sensor aktivieren</string>
+    <string name="field_percent">Öffnung in Prozent</string>
+    <string name="field_lock_enabled">Kindersicherung aktiv</string>
     <string name="field_brightness_optional">Helligkeit in % (optional)</string>
     <string name="field_mirek_optional">Farbtemperatur in Mirek (optional)</string>
     <string name="field_unchanged">Unverändert</string>
@@ -146,6 +148,9 @@
     <string name="action_valve_target">Zieltemperatur setzen</string>
     <string name="action_valve_boost">Boost starten</string>
     <string name="action_valve_boost_stop">Boost beenden</string>
+    <string name="action_valve_position">Ventilöffnung setzen</string>
+    <string name="action_valve_thermostat">Temperaturregelung fortsetzen</string>
+    <string name="action_valve_lock">Kindersicherung an/aus</string>
     <string name="action_motion_sensor">Bewegungsmelder schalten</string>
     <string name="action_delay">Warten</string>
     <string name="sun_sunrise">Sonnenaufgang</string>
@@ -200,6 +205,10 @@
     <string name="desc_action_valve_target">%1$s auf %2$s °C</string>
     <string name="desc_action_valve_boost">Boost %1$s für %2$d Min.</string>
     <string name="desc_action_valve_boost_stop">Boost %1$s beenden</string>
+    <string name="desc_action_valve_position">%1$s auf %2$d %% Öffnung</string>
+    <string name="desc_action_valve_thermostat">%1$s zurück auf Temperaturregelung</string>
+    <string name="desc_action_valve_lock_on">%1$s sperren</string>
+    <string name="desc_action_valve_lock_off">%1$s entsperren</string>
     <string name="desc_action_sensor_on">%1$s aktivieren</string>
     <string name="desc_action_sensor_off">%1$s deaktivieren</string>
     <string name="desc_action_delay">%1$d s warten</string>

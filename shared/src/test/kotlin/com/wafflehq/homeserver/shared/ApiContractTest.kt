@@ -29,7 +29,9 @@ import com.wafflehq.homeserver.shared.model.ValveBoostRequest
 import com.wafflehq.homeserver.shared.model.ValveCandidateDto
 import com.wafflehq.homeserver.shared.model.ValveDto
 import com.wafflehq.homeserver.shared.model.ValveIssue
+import com.wafflehq.homeserver.shared.model.ValveLockRequest
 import com.wafflehq.homeserver.shared.model.ValveOffsetRequest
+import com.wafflehq.homeserver.shared.model.ValvePositionRequest
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
 import com.wafflehq.homeserver.shared.model.ValveTargetRequest
 import com.wafflehq.homeserver.shared.model.XyColor
@@ -100,6 +102,8 @@ class ApiContractTest {
         roundTrip(RenameValveRequest.serializer(), RenameValveRequest("Bad"))
         roundTrip(ValveTargetRequest.serializer(), ValveTargetRequest(21.5))
         roundTrip(ValveBoostRequest.serializer(), ValveBoostRequest())
+        roundTrip(ValvePositionRequest.serializer(), ValvePositionRequest(40))
+        roundTrip(ValveLockRequest.serializer(), ValveLockRequest(true))
         roundTrip(ValveOffsetRequest.serializer(), ValveOffsetRequest(-2.0))
         roundTrip(
             EventPageDto.serializer(),

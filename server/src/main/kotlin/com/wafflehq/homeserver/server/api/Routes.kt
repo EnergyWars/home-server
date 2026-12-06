@@ -14,7 +14,9 @@ import com.wafflehq.homeserver.shared.model.RenameValveRequest
 import com.wafflehq.homeserver.shared.model.ServerSettingsDto
 import com.wafflehq.homeserver.shared.model.ServerStatusDto
 import com.wafflehq.homeserver.shared.model.ValveBoostRequest
+import com.wafflehq.homeserver.shared.model.ValveLockRequest
 import com.wafflehq.homeserver.shared.model.ValveOffsetRequest
+import com.wafflehq.homeserver.shared.model.ValvePositionRequest
 import com.wafflehq.homeserver.shared.model.ValveTargetRequest
 import com.wafflehq.homeserver.shared.routine.RoutineDto
 import com.wafflehq.homeserver.shared.routine.RoutineValidator
@@ -154,6 +156,13 @@ internal fun Route.valveRoutes(c: ServerComponents) {
         call.respond(c.valves.startBoost(call.param("address"), call.receive<ValveBoostRequest>().durationSeconds))
     }
     delete("${ApiRoutes.VALVES}/{address}/boost") { call.respond(c.valves.stopBoost(call.param("address"))) }
+    put("${ApiRoutes.VALVES}/{address}/position") {
+        call.respond(c.valves.setPosition(call.param("address"), call.receive<ValvePositionRequest>().percent))
+    }
+    delete("${ApiRoutes.VALVES}/{address}/position") { call.respond(c.valves.resumeThermostat(call.param("address"))) }
+    put("${ApiRoutes.VALVES}/{address}/lock") {
+        call.respond(c.valves.setChildLock(call.param("address"), call.receive<ValveLockRequest>().locked))
+    }
     get("${ApiRoutes.VALVES}/{address}/offset") { call.respond(c.valves.readOffset(call.param("address"))) }
     put("${ApiRoutes.VALVES}/{address}/offset") {
         call.respond(c.valves.setOffset(call.param("address"), call.receive<ValveOffsetRequest>().offsetCelsius))

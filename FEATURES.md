@@ -32,7 +32,9 @@ Raspberry-Pi-Server für Philips Hue und Shelly BLU TRV plus Android-App „Home
 - Steuerung:
   - Solltemperatur setzen;
   - Boost starten (mit Dauer) und stoppen;
-  - Temperatur-Korrektur (Offset) lesen und setzen.
+  - Temperatur-Korrektur (Offset) lesen und setzen;
+  - feste Ventilöffnung 0–100 % (schaltet die Temperaturregelung des Thermostats ab, `PUT /valves/{adresse}/position`) und Rückkehr zur Temperaturregelung (`DELETE` auf denselben Pfad);
+  - Kindersicherung (Drehring gesperrt) an/aus (`PUT /valves/{adresse}/lock`). Für eine Sperrzeit lässt sich die Kindersicherung per Routine zu einer Uhrzeit setzen und später wieder lösen; „Ventil zu“ in der Sperrzeit geht über die feste Öffnung 0 %.
 - Verwaltung: Ventile umbenennen und entfernen. Der Status wird regelmäßig abgefragt.
 
 ### Routinen
@@ -45,7 +47,7 @@ Raspberry-Pi-Server für Philips Hue und Shelly BLU TRV plus Android-App „Home
 - **Bedingungen:** Zeitfenster, Wochentage, Tageslicht/Dunkelheit, Helligkeit, Licht- oder Gruppenzustand, Bewegungszustand, Temperatur.
 - **Aktionen:**
   - Licht oder Gruppe schalten (alle Lichtbefehle), Szene abrufen;
-  - Ventil-Solltemperatur, Boost starten oder stoppen;
+  - Ventil-Solltemperatur, Boost starten oder stoppen, feste Ventilöffnung, Rückkehr zur Temperaturregelung, Kindersicherung an/aus (auch im Routinen-Editor der App);
   - Bewegungsmelder an/aus;
   - Verzögerung.
 - Hue- und Ventil-Ereignisse lassen sich frei kombinieren.

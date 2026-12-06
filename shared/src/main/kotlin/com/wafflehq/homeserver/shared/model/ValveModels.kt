@@ -46,6 +46,12 @@ data class ValveTargetRequest(val celsius: Double)
 data class ValveBoostRequest(val durationSeconds: Int = ValveLimits.DEFAULT_BOOST_SECONDS)
 
 @Serializable
+data class ValvePositionRequest(val percent: Int)
+
+@Serializable
+data class ValveLockRequest(val locked: Boolean)
+
+@Serializable
 data class ValveOffsetRequest(val offsetCelsius: Double)
 
 object ValveLimits {
@@ -55,8 +61,15 @@ object ValveLimits {
     const val MAX_OFFSET_CELSIUS = 12.5
     const val DEFAULT_BOOST_SECONDS = 1800
     const val MAX_BOOST_SECONDS = 86_400
+    const val MIN_POSITION_PERCENT = 0
+    const val MAX_POSITION_PERCENT = 100
+    const val DEFAULT_POSITION_PERCENT = 0
 
     fun clampTarget(celsius: Double): Double = celsius.coerceIn(MIN_CELSIUS, MAX_CELSIUS)
+
+    fun clampPosition(percent: Int): Int = percent.coerceIn(MIN_POSITION_PERCENT, MAX_POSITION_PERCENT)
+
+    fun isPositionAllowed(percent: Int): Boolean = percent in MIN_POSITION_PERCENT..MAX_POSITION_PERCENT
 
     fun clampOffset(celsius: Double): Double = celsius.coerceIn(-MAX_OFFSET_CELSIUS, MAX_OFFSET_CELSIUS)
 

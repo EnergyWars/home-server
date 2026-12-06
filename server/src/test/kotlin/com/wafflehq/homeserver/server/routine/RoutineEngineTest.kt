@@ -58,6 +58,9 @@ import com.wafflehq.homeserver.shared.routine.TimeWindowCondition
 import com.wafflehq.homeserver.shared.routine.TriggerDto
 import com.wafflehq.homeserver.shared.routine.ValveBoostAction
 import com.wafflehq.homeserver.shared.routine.ValveBoostStopAction
+import com.wafflehq.homeserver.shared.routine.ValveLockAction
+import com.wafflehq.homeserver.shared.routine.ValvePositionAction
+import com.wafflehq.homeserver.shared.routine.ValveThermostatAction
 import com.wafflehq.homeserver.shared.routine.ValveTargetAction
 import com.wafflehq.homeserver.shared.routine.Weekday
 import com.wafflehq.homeserver.shared.routine.WeekdayCondition
@@ -459,6 +462,12 @@ class HomeActionExecutorTest {
         executor.execute(ValveTargetAction("AA:BB:CC:DD:EE:FF", 19.0))
         executor.execute(ValveBoostAction("AA:BB:CC:DD:EE:FF", 60))
         executor.execute(ValveBoostStopAction("AA:BB:CC:DD:EE:FF"))
+        executor.execute(ValvePositionAction("AA:BB:CC:DD:EE:FF", 0))
+        assertEquals(0, radio.device.position)
+        executor.execute(ValveLockAction("AA:BB:CC:DD:EE:FF", true))
+        assertEquals(true, radio.device.childLock)
+        executor.execute(ValveThermostatAction("AA:BB:CC:DD:EE:FF"))
+        assertEquals(true, radio.device.thermostatEnabled)
         assertEquals(listOf("light", "grouped_light", "scene", "motion"), api.puts.map { it.first })
         assertEquals(19.0, radio.device.target)
         val live = LiveHomeState(hue, valves)

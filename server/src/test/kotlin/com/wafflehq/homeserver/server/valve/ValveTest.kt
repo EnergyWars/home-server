@@ -91,6 +91,21 @@ class ValveServiceTest {
     }
 
     @Test
+    fun `position lock and thermostat commands update the device`() = runTest {
+        repository.upsert(StoredValve(ADDRESS, "Bad"))
+        assertEquals(30, service.setPosition(ADDRESS, 30).status?.valvePercent)
+        assertEquals(false, radio.device.thermostatEnabled)
+        service.setChildLock(ADDRESS, true)
+        assertEquals(true, radio.device.childLock)
+        service.setChildLock(ADDRESS, false)
+        assertEquals(false, radio.device.childLock)
+        service.resumeThermostat(ADDRESS)
+        assertEquals(true, radio.device.thermostatEnabled)
+        assertFailsWith<IllegalArgumentException> { service.setPosition(ADDRESS, 101) }
+        assertFailsWith<IllegalArgumentException> { service.setPosition(ADDRESS, -1) }
+    }
+
+    @Test
     fun `failures are remembered as last error`() = runTest {
         repository.upsert(StoredValve(ADDRESS, "Bad"))
         radio.connectFailures = 2

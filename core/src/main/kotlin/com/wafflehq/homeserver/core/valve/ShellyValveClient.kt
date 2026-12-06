@@ -46,6 +46,22 @@ class ShellyValveClient(
         it.call("TRV.ClearBoost", params {})
     }
 
+    suspend fun setPosition(address: String, percent: Int): ValveStatusDto = statusSession(address) {
+        it.call("TRV.SetConfig", params { putJsonObject("config") { put("enable", false) } })
+        it.call("TRV.SetPosition", params { put("pos", ValveLimits.clampPosition(percent)) })
+    }
+
+    suspend fun resumeThermostat(address: String): ValveStatusDto = statusSession(address) {
+        it.call("TRV.SetConfig", params { putJsonObject("config") { put("enable", true) } })
+    }
+
+    suspend fun setChildLock(address: String, locked: Boolean): ValveStatusDto = statusSession(address) {
+        it.call(
+            "Sys.SetConfig",
+            buildJsonObject { putJsonObject("config") { putJsonObject("ui") { put("lock", locked) } } },
+        )
+    }
+
     suspend fun readCalibration(address: String): ValveCalibration = session(address) { it.calibration() }
 
     suspend fun setOffset(address: String, celsius: Double): ValveCalibration = session(address) {

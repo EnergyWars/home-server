@@ -34,6 +34,9 @@ import com.wafflehq.homeserver.shared.routine.TimeWindowCondition
 import com.wafflehq.homeserver.shared.routine.TriggerDto
 import com.wafflehq.homeserver.shared.routine.ValveBoostAction
 import com.wafflehq.homeserver.shared.routine.ValveBoostStopAction
+import com.wafflehq.homeserver.shared.routine.ValveLockAction
+import com.wafflehq.homeserver.shared.routine.ValvePositionAction
+import com.wafflehq.homeserver.shared.routine.ValveThermostatAction
 import com.wafflehq.homeserver.shared.routine.ValveTargetAction
 import com.wafflehq.homeserver.shared.routine.Weekday
 import com.wafflehq.homeserver.shared.routine.WeekdayCondition
@@ -79,6 +82,12 @@ class RoutineDescriber(private val refs: RoutineReferences) {
         is ValveTargetAction -> UiText.Res(R.string.desc_action_valve_target, refs.label(RefKind.VALVE, action.address), number(action.celsius))
         is ValveBoostAction -> UiText.Res(R.string.desc_action_valve_boost, refs.label(RefKind.VALVE, action.address), action.durationSeconds / SECONDS_PER_MINUTE)
         is ValveBoostStopAction -> UiText.Res(R.string.desc_action_valve_boost_stop, refs.label(RefKind.VALVE, action.address))
+        is ValvePositionAction -> UiText.Res(R.string.desc_action_valve_position, refs.label(RefKind.VALVE, action.address), action.percent)
+        is ValveThermostatAction -> UiText.Res(R.string.desc_action_valve_thermostat, refs.label(RefKind.VALVE, action.address))
+        is ValveLockAction -> UiText.Res(
+            if (action.locked) R.string.desc_action_valve_lock_on else R.string.desc_action_valve_lock_off,
+            refs.label(RefKind.VALVE, action.address),
+        )
         is MotionSensorAction -> UiText.Res(
             if (action.enabled) R.string.desc_action_sensor_on else R.string.desc_action_sensor_off, refs.label(RefKind.MOTION, action.sensorId),
         )

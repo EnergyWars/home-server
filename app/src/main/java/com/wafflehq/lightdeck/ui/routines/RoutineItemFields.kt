@@ -38,6 +38,9 @@ import com.wafflehq.homeserver.shared.routine.TimeWindowCondition
 import com.wafflehq.homeserver.shared.routine.TriggerDto
 import com.wafflehq.homeserver.shared.routine.ValveBoostAction
 import com.wafflehq.homeserver.shared.routine.ValveBoostStopAction
+import com.wafflehq.homeserver.shared.routine.ValveLockAction
+import com.wafflehq.homeserver.shared.routine.ValvePositionAction
+import com.wafflehq.homeserver.shared.routine.ValveThermostatAction
 import com.wafflehq.homeserver.shared.routine.ValveTargetAction
 import com.wafflehq.homeserver.shared.routine.WeekdayCondition
 import com.wafflehq.lightdeck.ui.components.ChoiceField
@@ -170,6 +173,15 @@ fun ActionFields(action: ActionDto, refs: RoutineReferences, onChange: (ActionDt
             }
         }
         is ValveBoostStopAction -> RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
+        is ValvePositionAction -> {
+            RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
+            IntField(stringResource(R.string.field_percent), action.percent) { onChange(action.copy(percent = it)) }
+        }
+        is ValveThermostatAction -> RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
+        is ValveLockAction -> {
+            RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
+            SwitchLine(stringResource(R.string.field_lock_enabled), action.locked, { onChange(action.copy(locked = it)) }, tag = ItemFieldTags.SWITCH)
+        }
         is MotionSensorAction -> {
             RefField(R.string.field_sensor, refs.motionSensors, action.sensorId) { onChange(action.copy(sensorId = it)) }
             SwitchLine(stringResource(R.string.field_sensor_enabled), action.enabled, { onChange(action.copy(enabled = it)) }, tag = ItemFieldTags.SWITCH)

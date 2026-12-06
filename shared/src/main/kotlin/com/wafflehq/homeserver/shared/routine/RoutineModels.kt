@@ -133,6 +133,18 @@ data class ValveBoostAction(val address: String, val durationSeconds: Int) : Act
 data class ValveBoostStopAction(val address: String) : ActionDto
 
 @Serializable
+@SerialName("valve_position")
+data class ValvePositionAction(val address: String, val percent: Int) : ActionDto
+
+@Serializable
+@SerialName("valve_thermostat")
+data class ValveThermostatAction(val address: String) : ActionDto
+
+@Serializable
+@SerialName("valve_lock")
+data class ValveLockAction(val address: String, val locked: Boolean) : ActionDto
+
+@Serializable
 @SerialName("motion_sensor")
 data class MotionSensorAction(val sensorId: String, val enabled: Boolean) : ActionDto
 

@@ -108,6 +108,10 @@ object RoutineValidator {
         is ValveBoostAction -> referenceIssue(action.address)
             ?: RoutineIssueCode.VALUE_OUT_OF_RANGE.takeIf { action.durationSeconds !in 1..ValveLimits.MAX_BOOST_SECONDS }
         is ValveBoostStopAction -> referenceIssue(action.address)
+        is ValvePositionAction -> referenceIssue(action.address)
+            ?: RoutineIssueCode.VALUE_OUT_OF_RANGE.takeIf { !ValveLimits.isPositionAllowed(action.percent) }
+        is ValveThermostatAction -> referenceIssue(action.address)
+        is ValveLockAction -> referenceIssue(action.address)
         is MotionSensorAction -> referenceIssue(action.sensorId)
         is DelayAction -> RoutineIssueCode.DELAY_OUT_OF_RANGE.takeIf { action.seconds !in 1..MAX_DELAY_SECONDS }
     }

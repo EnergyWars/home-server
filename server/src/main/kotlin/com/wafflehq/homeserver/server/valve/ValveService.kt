@@ -135,6 +135,16 @@ class ValveService(
 
     suspend fun stopBoost(address: String): ValveDto = command(address) { client.stopBoost(it) }
 
+    suspend fun setPosition(address: String, percent: Int): ValveDto {
+        if (!ValveLimits.isPositionAllowed(percent)) throw IllegalArgumentException("invalid position")
+        return command(address) { client.setPosition(it, percent) }
+    }
+
+    suspend fun resumeThermostat(address: String): ValveDto = command(address) { client.resumeThermostat(it) }
+
+    suspend fun setChildLock(address: String, locked: Boolean): ValveDto =
+        command(address) { client.setChildLock(it, locked) }
+
     suspend fun readOffset(address: String): ValveDto {
         val valve = require(address)
         val calibration = guarded(valve.address) { client.readCalibration(valve.address) }
