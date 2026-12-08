@@ -10,9 +10,14 @@ import com.wafflehq.homeserver.core.valve.ValveException
 import com.wafflehq.homeserver.server.TimeSource
 import com.wafflehq.homeserver.server.events.EventBus
 import com.wafflehq.homeserver.server.events.HomeEvent
+import com.wafflehq.homeserver.server.history.ValveSampleSink
 import com.wafflehq.homeserver.server.persistence.SettingsRepository
 import com.wafflehq.homeserver.server.persistence.StoredValve
 import com.wafflehq.homeserver.server.persistence.ValveRepository
+import com.wafflehq.homeserver.shared.heating.HeatingRequest
+import com.wafflehq.homeserver.shared.model.HeatingMode
+import com.wafflehq.homeserver.shared.model.HeatingStage
+import com.wafflehq.homeserver.shared.model.LockOffMode
 import com.wafflehq.homeserver.shared.model.ValveCandidateDto
 import com.wafflehq.homeserver.shared.model.ValveDto
 import com.wafflehq.homeserver.shared.model.ValveLimits
@@ -27,6 +32,24 @@ import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
 
+interface HeatingGuard {
+    fun lockedBy(address: String): List<String>
+
+    fun childLockEnforced(address: String): Boolean
+
+    suspend fun switchedOff(address: String)
+
+    object Open : HeatingGuard {
+        override fun lockedBy(address: String): List<String> = emptyList()
+
+        override fun childLockEnforced(address: String): Boolean = false
+
+        override suspend fun switchedOff(address: String) = Unit
+    }
+}
+
+class HeatingLockedException(val locks: List<String>) : Exception("heating locked: ${locks.joinToString()}")
+
 class ValveService(
     private val radio: BleRadio,
     private val client: ShellyValveClient,
@@ -34,12 +57,15 @@ class ValveService(
     private val settings: SettingsRepository,
     private val bus: EventBus,
     private val time: TimeSource,
+    private val history: ValveSampleSink = ValveSampleSink.None,
     private val scanDurationMs: Long = DEFAULT_SCAN_MS,
     private val batteryScanMs: Long = BATTERY_SCAN_MS,
 ) {
     private val log = LoggerFactory.getLogger(ValveService::class.java)
     private val states = ConcurrentHashMap<String, ValveState>()
     private var poller: Job? = null
+
+    @Volatile var guard: HeatingGuard = HeatingGuard.Open
 
     private data class ValveState(
         val status: ValveStatusDto? = null,
@@ -70,7 +96,10 @@ class ValveService(
         val valves = repository.all()
         if (valves.isEmpty() || !radio.available) return
         runCatching { updateBatteries(radio.scan(batteryScanMs)) }
-            .onFailure { if (it is CancellationException) throw it }
+            .onFailure {
+                if (it is CancellationException) throw it
+                log.warn("Valve battery scan failed: {}", it.message)
+            }
         valves.forEach { valve ->
             try {
                 refresh(valve.address)
@@ -125,25 +154,86 @@ class ValveService(
 
     suspend fun setTarget(address: String, celsius: Double): ValveDto {
         if (celsius.isNaN()) throw IllegalArgumentException("invalid temperature")
-        return command(address) { client.setTarget(it, ValveLimits.clampTarget(celsius)) }
+        val target = ValveLimits.clampTarget(celsius)
+        return heating(address, HeatingRequest.Target(target)) { client.setTarget(it, target) }
+    }
+
+    suspend fun setStage(address: String, level: Int): ValveDto {
+        val stage = requireNotNull(HeatingStage.ofLevel(level)) { "invalid stage" }
+        return heating(address, HeatingRequest.Stage(level)) { client.setStage(it, stage) }
     }
 
     suspend fun startBoost(address: String, durationSeconds: Int): ValveDto {
         if (durationSeconds !in 1..ValveLimits.MAX_BOOST_SECONDS) throw IllegalArgumentException("invalid duration")
-        return command(address) { client.startBoost(it, durationSeconds) }
+        return heating(address, HeatingRequest.Boost) { client.startBoost(it, durationSeconds) }
     }
 
     suspend fun stopBoost(address: String): ValveDto = command(address) { client.stopBoost(it) }
 
     suspend fun setPosition(address: String, percent: Int): ValveDto {
         if (!ValveLimits.isPositionAllowed(percent)) throw IllegalArgumentException("invalid position")
-        return command(address) { client.setPosition(it, percent) }
+        return heating(address, HeatingRequest.Position(percent)) { client.setPosition(it, percent) }
     }
 
-    suspend fun resumeThermostat(address: String): ValveDto = command(address) { client.resumeThermostat(it) }
+    suspend fun resumeThermostat(address: String): ValveDto =
+        heating(address, HeatingRequest.ResumeThermostat) { client.resumeThermostat(it) }
 
-    suspend fun setChildLock(address: String, locked: Boolean): ValveDto =
+    suspend fun calibrate(address: String): ValveDto = heating(address, HeatingRequest.Calibrate) { client.calibrate(it) }
+
+    suspend fun setChildLock(address: String, locked: Boolean): ValveDto {
+        val valve = require(address)
+        if (!locked && guard.childLockEnforced(valve.address)) throw HeatingLockedException(guard.lockedBy(valve.address))
+        return command(valve.address) { client.setChildLock(it, locked) }
+    }
+
+    suspend fun forceOff(address: String, mode: LockOffMode): ValveDto {
+        if (states[address]?.status?.boostActive == true) command(address) { client.stopBoost(it) }
+        return when (mode) {
+            LockOffMode.FROST -> command(address) { client.setTarget(it, ValveLimits.MIN_CELSIUS) }
+            LockOffMode.CLOSE -> command(address) { client.setPosition(it, ValveLimits.MIN_POSITION_PERCENT) }
+        }
+    }
+
+    suspend fun childLock(address: String): Boolean {
+        val valve = require(address)
+        return guarded(valve.address) { client.readChildLock(valve.address) }
+    }
+
+    suspend fun forceChildLock(address: String, locked: Boolean): ValveDto =
         command(address) { client.setChildLock(it, locked) }
+
+    suspend fun restore(address: String, previous: ValveStatusDto): ValveDto = command(address) { valve ->
+        val stage = previous.stage
+        val target = previous.targetCelsius
+        when {
+            previous.mode == HeatingMode.MANUAL ->
+                client.setPosition(valve, previous.valvePercent ?: ValveLimits.DEFAULT_POSITION_PERCENT)
+            stage != null -> client.setStage(valve, stage)
+            target != null -> client.setTarget(valve, target)
+            else -> client.resumeThermostat(valve)
+        }
+    }
+
+    suspend fun setExternalSensor(address: String, sensorAddress: String?): ValveDto {
+        val valve = require(address)
+        repository.setExternalSensor(valve.address, sensorAddress)
+        return get(valve.address)
+    }
+
+    suspend fun pushExternalTemperature(address: String, celsius: Double?): ValveDto =
+        command(address) { client.setExternalTemperature(it, celsius) }
+
+    private suspend fun heating(
+        address: String,
+        request: HeatingRequest,
+        action: suspend (String) -> ValveStatusDto,
+    ): ValveDto {
+        val valve = require(address)
+        val locks = guard.lockedBy(valve.address)
+        if (locks.isNotEmpty() && request.heats) throw HeatingLockedException(locks)
+        if (locks.isNotEmpty()) guard.switchedOff(valve.address)
+        return command(valve.address, action)
+    }
 
     suspend fun readOffset(address: String): ValveDto {
         val valve = require(address)
@@ -164,7 +254,17 @@ class ValveService(
 
     private suspend fun command(address: String, action: suspend (String) -> ValveStatusDto): ValveDto {
         val valve = require(address)
+        val started = System.nanoTime()
         val status = guarded(valve.address) { action(valve.address) }
+        log.info(
+            "Valve {} answered in {} ms: position={} minimum={} target={} thermostat={}",
+            valve.address,
+            (System.nanoTime() - started) / NANOS_PER_MS,
+            status.valvePercent,
+            status.minValvePercent,
+            status.targetCelsius,
+            status.thermostatEnabled,
+        )
         record(valve.address, valve.name, status)
         return get(valve.address)
     }
@@ -182,6 +282,7 @@ class ValveService(
         states.compute(address) { _, state ->
             (state ?: ValveState()).copy(status = status, updated = now.toString(), error = null)
         }
+        history.record(address, name, status, now)
         if (previous != status) bus.publish(HomeEvent.ValveStatusChanged(address, name, status, now))
         status.currentCelsius?.takeIf { it != previous?.currentCelsius }?.let { celsius ->
             bus.publish(HomeEvent.TemperatureChanged(TemperatureSource.VALVE, address, name, celsius, now))
@@ -214,6 +315,8 @@ class ValveService(
             batteryPercent = state?.battery,
             lastUpdated = state?.updated,
             lastError = state?.error,
+            lockedBy = guard.lockedBy(address),
+            externalSensor = externalSensor,
         )
     }
 
@@ -222,5 +325,6 @@ class ValveService(
         const val BATTERY_SCAN_MS = 4_000L
         const val MAX_NAME_LENGTH = 60
         private const val MINUTE_MS = 60_000L
+        private const val NANOS_PER_MS = 1_000_000L
     }
 }

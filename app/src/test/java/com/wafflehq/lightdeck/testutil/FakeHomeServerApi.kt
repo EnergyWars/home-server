@@ -1,17 +1,28 @@
 package com.wafflehq.lightdeck.testutil
 
+import com.wafflehq.homeserver.shared.model.HeatingLockDto
+import com.wafflehq.homeserver.shared.model.HeatingLockStatusDto
+import com.wafflehq.homeserver.shared.model.SensorCandidateDto
+import com.wafflehq.homeserver.shared.model.SensorDto
+import com.wafflehq.homeserver.shared.model.SensorHistoryReportDto
+import com.wafflehq.homeserver.shared.model.SensorKind
 import com.wafflehq.lightdeck.data.api.HomeServerApi
 import com.wafflehq.homeserver.shared.model.BridgeStatusDto
 import com.wafflehq.homeserver.shared.model.DiscoveredBridgeDto
 import com.wafflehq.homeserver.shared.model.EventPageDto
 import com.wafflehq.homeserver.shared.model.EventSource
+import com.wafflehq.homeserver.shared.model.HistoryResolution
 import com.wafflehq.homeserver.shared.model.HomeSnapshotDto
+import com.wafflehq.homeserver.shared.model.LightHistoryReportDto
 import com.wafflehq.homeserver.shared.model.LightCommandDto
 import com.wafflehq.homeserver.shared.model.MotionSensorSettingsDto
 import com.wafflehq.homeserver.shared.model.ServerSettingsDto
 import com.wafflehq.homeserver.shared.model.ServerStatusDto
+import com.wafflehq.homeserver.shared.model.HeatingStage
 import com.wafflehq.homeserver.shared.model.ValveCandidateDto
 import com.wafflehq.homeserver.shared.model.ValveDto
+import com.wafflehq.homeserver.shared.model.ValveHistoryReportDto
+import com.wafflehq.homeserver.shared.model.ValveIssue
 import com.wafflehq.homeserver.shared.routine.RoutineDto
 import com.wafflehq.homeserver.shared.routine.RoutineIssue
 import com.wafflehq.homeserver.shared.routine.RoutineRunDto
@@ -36,6 +47,15 @@ class FakeHomeServerApi : HomeServerApi {
     val sensorUpdates = mutableListOf<Pair<String, MotionSensorSettingsDto>>()
     val savedRoutines = mutableListOf<RoutineDto>()
     val eventQueries = mutableListOf<Triple<Long?, Int, EventSource?>>()
+    var lightReport: LightHistoryReportDto = ServerTestData.lightHistory
+    var valveReport: ValveHistoryReportDto = ServerTestData.valveHistory
+    val historyQueries = mutableListOf<Triple<Long, Long, HistoryResolution>>()
+    var sensorList: List<SensorDto> = emptyList()
+    var sensorCandidates: List<SensorCandidateDto> = listOf(ServerTestData.sensorCandidate)
+    var lockList: List<HeatingLockDto> = emptyList()
+    var activeLockIds: Set<String> = emptySet()
+    var sensorReport: SensorHistoryReportDto = ServerTestData.sensorHistory
+    val savedLocks = mutableListOf<HeatingLockDto>()
 
     private fun record(name: String, vararg args: Any?) {
         calls += if (args.isEmpty()) name else "$name(${args.joinToString(",")})"
@@ -102,6 +122,12 @@ class FakeHomeServerApi : HomeServerApi {
         return valve(address).let { it.copy(status = it.status?.copy(targetCelsius = celsius)) }
     }
 
+    override suspend fun setValveStage(address: String, stage: Int): ValveDto {
+        record("setValveStage", address, stage)
+        val percent = HeatingStage.ofLevel(stage)?.valvePercent
+        return valve(address).let { it.copy(status = it.status?.copy(targetCelsius = 4.0, minValvePercent = percent)) }
+    }
+
     override suspend fun startBoost(address: String, seconds: Int): ValveDto {
         record("startBoost", address, seconds)
         return valve(address).let { it.copy(status = it.status?.copy(boostActive = true)) }
@@ -116,6 +142,63 @@ class FakeHomeServerApi : HomeServerApi {
     override suspend fun setOffset(address: String, offset: Double): ValveDto {
         record("setOffset", address, offset)
         return valve(address).copy(temperatureOffset = offset)
+    }
+
+    override suspend fun calibrateValve(address: String): ValveDto {
+        record("calibrateValve", address)
+        return valve(address).let { dto -> dto.copy(status = dto.status?.let { it.copy(issues = it.issues - ValveIssue.NOT_CALIBRATED) }) }
+    }
+
+    override suspend fun sensors() = sensorList.also { record("sensors") }
+    override suspend fun scanSensors() = sensorCandidates.also { record("scanSensors") }
+    override suspend fun addSensor(address: String, name: String, kind: SensorKind): SensorDto {
+        record("addSensor", address, name, kind)
+        return SensorDto(address, name, kind).also { sensorList = sensorList + it }
+    }
+
+    override suspend fun renameSensor(address: String, name: String): SensorDto {
+        record("renameSensor", address, name)
+        sensorList = sensorList.map { if (it.address == address) it.copy(name = name) else it }
+        return sensorList.first { it.address == address }
+    }
+
+    override suspend fun removeSensor(address: String) {
+        record("removeSensor", address)
+        sensorList = sensorList.filterNot { it.address == address }
+    }
+
+    override suspend fun setExternalSensor(valveAddress: String, sensorAddress: String?): ValveDto {
+        record("setExternalSensor", valveAddress, sensorAddress)
+        return valve(valveAddress).copy(externalSensor = sensorAddress)
+    }
+
+    override suspend fun heatingLocks() = lockList.also { record("heatingLocks") }
+    override suspend fun heatingLockStatus(): HeatingLockStatusDto {
+        record("heatingLockStatus")
+        return HeatingLockStatusDto(lockList.filter { it.id in activeLockIds })
+    }
+
+    override suspend fun createHeatingLock(lock: HeatingLockDto): HeatingLockDto {
+        record("createHeatingLock")
+        savedLocks += lock
+        return lock.copy(id = "created").also { lockList = lockList + it }
+    }
+
+    override suspend fun updateHeatingLock(lock: HeatingLockDto): HeatingLockDto {
+        record("updateHeatingLock", lock.id)
+        savedLocks += lock
+        lockList = lockList.map { if (it.id == lock.id) lock else it }
+        return lock
+    }
+
+    override suspend fun deleteHeatingLock(id: String) {
+        record("deleteHeatingLock", id)
+        lockList = lockList.filterNot { it.id == id }
+    }
+
+    override suspend fun sensorHistory(from: Long, to: Long, resolution: HistoryResolution): SensorHistoryReportDto {
+        record("sensorHistory", resolution)
+        return sensorReport
     }
 
     override suspend fun routines() = routineList.also { record("routines") }
@@ -144,5 +227,16 @@ class FakeHomeServerApi : HomeServerApi {
         record("events", before, source)
         eventQueries += Triple(before, limit, source)
         return if (eventPages.size > 1) eventPages.removeAt(0) else eventPages.first()
+    }
+
+    override suspend fun lightHistory(from: Long, to: Long, resolution: HistoryResolution): LightHistoryReportDto {
+        record("lightHistory", resolution)
+        historyQueries += Triple(from, to, resolution)
+        return lightReport
+    }
+
+    override suspend fun valveHistory(from: Long, to: Long, resolution: HistoryResolution): ValveHistoryReportDto {
+        record("valveHistory", resolution)
+        return valveReport
     }
 }

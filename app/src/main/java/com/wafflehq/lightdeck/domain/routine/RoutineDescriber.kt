@@ -1,5 +1,13 @@
 package com.wafflehq.lightdeck.domain.routine
 
+import com.wafflehq.homeserver.shared.model.Brightness
+import com.wafflehq.homeserver.shared.routine.ContactTrigger
+import com.wafflehq.homeserver.shared.routine.HumidityTrigger
+import com.wafflehq.homeserver.shared.routine.BrightnessTrigger
+import com.wafflehq.homeserver.shared.routine.ContactCondition
+import com.wafflehq.homeserver.shared.routine.HumidityCondition
+import com.wafflehq.homeserver.shared.routine.BrightnessCondition
+import com.wafflehq.homeserver.shared.routine.ValveStageAction
 import com.wafflehq.lightdeck.R
 import com.wafflehq.lightdeck.domain.common.UiText
 import com.wafflehq.lightdeck.domain.light.LightOptions
@@ -58,6 +66,15 @@ class RoutineDescriber(private val refs: RoutineReferences) {
         )
         is ButtonTrigger -> UiText.Res(R.string.desc_trigger_button, refs.label(RefKind.BUTTON, trigger.buttonId), buttonEvent(trigger.event))
         is LightStateTrigger -> UiText.Res(R.string.desc_trigger_light_state, target(trigger.targetType, trigger.targetId), onOff(trigger.on))
+        is ContactTrigger -> if (trigger.minutes > 0) {
+            UiText.Res(R.string.desc_trigger_contact_minutes, refs.label(RefKind.CONTACT, trigger.sensorId), openClosed(trigger.open), trigger.minutes)
+        } else {
+            UiText.Res(R.string.desc_trigger_contact, refs.label(RefKind.CONTACT, trigger.sensorId), openClosed(trigger.open))
+        }
+        is HumidityTrigger -> UiText.Res(
+            R.string.desc_trigger_humidity, refs.label(RefKind.HUMIDITY, trigger.sensorId), comparison(trigger.comparison), trigger.percent,
+        )
+        is BrightnessTrigger -> UiText.Res(R.string.desc_trigger_brightness, refs.label(RefKind.BRIGHTNESS, trigger.sensorId), brightness(trigger.brightness))
     }
 
     fun condition(condition: ConditionDto): UiText = when (condition) {
@@ -74,6 +91,13 @@ class RoutineDescriber(private val refs: RoutineReferences) {
         is TemperatureCondition -> UiText.Res(
             R.string.desc_condition_temperature, temperatureSource(condition.source, condition.sourceId), comparison(condition.comparison), number(condition.celsius),
         )
+        is ContactCondition -> UiText.Res(R.string.desc_condition_contact, refs.label(RefKind.CONTACT, condition.sensorId), openClosed(condition.open))
+        is HumidityCondition -> UiText.Res(
+            R.string.desc_condition_humidity, refs.label(RefKind.HUMIDITY, condition.sensorId), comparison(condition.comparison), condition.percent,
+        )
+        is BrightnessCondition -> UiText.Res(
+            R.string.desc_condition_brightness, refs.label(RefKind.BRIGHTNESS, condition.sensorId), brightness(condition.brightness),
+        )
     }
 
     fun action(action: ActionDto): UiText = when (action) {
@@ -82,6 +106,7 @@ class RoutineDescriber(private val refs: RoutineReferences) {
         is ValveTargetAction -> UiText.Res(R.string.desc_action_valve_target, refs.label(RefKind.VALVE, action.address), number(action.celsius))
         is ValveBoostAction -> UiText.Res(R.string.desc_action_valve_boost, refs.label(RefKind.VALVE, action.address), action.durationSeconds / SECONDS_PER_MINUTE)
         is ValveBoostStopAction -> UiText.Res(R.string.desc_action_valve_boost_stop, refs.label(RefKind.VALVE, action.address))
+        is ValveStageAction -> UiText.Res(R.string.desc_action_valve_stage, refs.label(RefKind.VALVE, action.address), action.stage)
         is ValvePositionAction -> UiText.Res(R.string.desc_action_valve_position, refs.label(RefKind.VALVE, action.address), action.percent)
         is ValveThermostatAction -> UiText.Res(R.string.desc_action_valve_thermostat, refs.label(RefKind.VALVE, action.address))
         is ValveLockAction -> UiText.Res(
@@ -89,7 +114,7 @@ class RoutineDescriber(private val refs: RoutineReferences) {
             refs.label(RefKind.VALVE, action.address),
         )
         is MotionSensorAction -> UiText.Res(
-            if (action.enabled) R.string.desc_action_sensor_on else R.string.desc_action_sensor_off, refs.label(RefKind.MOTION, action.sensorId),
+            if (action.enabled) R.string.desc_action_sensor_on else R.string.desc_action_sensor_off, refs.label(RefKind.HUE_MOTION, action.sensorId),
         )
         is DelayAction -> UiText.Res(R.string.desc_action_delay, action.seconds)
     }
@@ -120,7 +145,7 @@ class RoutineDescriber(private val refs: RoutineReferences) {
         refs.label(if (type == TargetType.LIGHT) RefKind.LIGHT else RefKind.GROUP, id)
 
     private fun temperatureSource(source: TemperatureSource, id: String): UiText =
-        refs.label(if (source == TemperatureSource.VALVE) RefKind.VALVE else RefKind.TEMPERATURE, id)
+        refs.label(refs.temperatureKind(source), id)
 
     private fun sunEvent(event: SunEvent): UiText = UiText.Res(if (event == SunEvent.SUNRISE) R.string.sun_sunrise else R.string.sun_sunset)
 
@@ -133,6 +158,10 @@ class RoutineDescriber(private val refs: RoutineReferences) {
     private fun comparison(comparison: Comparison): UiText =
         UiText.Res(if (comparison == Comparison.BELOW) R.string.comparison_below else R.string.comparison_above)
 
+    private fun openClosed(open: Boolean): UiText = UiText.Res(if (open) R.string.state_open else R.string.state_closed)
+
+    private fun brightness(brightness: Brightness): UiText = UiText.Res(brightnessLabel(brightness))
+
     private fun onOff(on: Boolean): UiText = UiText.Res(if (on) R.string.state_on else R.string.state_off)
 
     companion object {
@@ -142,6 +171,12 @@ class RoutineDescriber(private val refs: RoutineReferences) {
 
         fun number(value: Double): String =
             if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.getDefault(), "%.1f", value)
+
+        fun brightnessLabel(brightness: Brightness): Int = when (brightness) {
+            Brightness.DARK -> R.string.brightness_dark
+            Brightness.TWILIGHT -> R.string.brightness_twilight
+            Brightness.BRIGHT -> R.string.brightness_bright
+        }
 
         fun weekdayShort(day: Weekday): Int = when (day) {
             Weekday.MONDAY -> R.string.weekday_mon

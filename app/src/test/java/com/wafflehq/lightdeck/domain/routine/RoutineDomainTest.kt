@@ -1,5 +1,6 @@
 package com.wafflehq.lightdeck.domain.routine
 
+import com.wafflehq.homeserver.shared.routine.ValveStageAction
 import com.wafflehq.lightdeck.R
 import com.wafflehq.lightdeck.domain.common.UiText
 import com.wafflehq.homeserver.shared.model.LightCommandDto
@@ -192,6 +193,7 @@ class RoutineDescriberTest {
         assertEquals(UiText.Res(R.string.desc_action_valve_target, valve, "21"), describer.action(ValveTargetAction(ServerTestData.VALVE_ADDRESS, 21.0)))
         assertEquals(UiText.Res(R.string.desc_action_valve_boost, valve, 30), describer.action(ValveBoostAction(ServerTestData.VALVE_ADDRESS, 1800)))
         assertEquals(UiText.Res(R.string.desc_action_valve_boost_stop, valve), describer.action(ValveBoostStopAction(ServerTestData.VALVE_ADDRESS)))
+        assertEquals(UiText.Res(R.string.desc_action_valve_stage, valve, 4), describer.action(ValveStageAction(ServerTestData.VALVE_ADDRESS, 4)))
         assertEquals(UiText.Res(R.string.desc_action_valve_position, valve, 0), describer.action(ValvePositionAction(ServerTestData.VALVE_ADDRESS, 0)))
         assertEquals(UiText.Res(R.string.desc_action_valve_thermostat, valve), describer.action(ValveThermostatAction(ServerTestData.VALVE_ADDRESS)))
         assertEquals(UiText.Res(R.string.desc_action_valve_lock_on, valve), describer.action(ValveLockAction(ServerTestData.VALVE_ADDRESS, true)))
@@ -252,6 +254,7 @@ class RoutineTemplatesTest {
         assertEquals(ValvePositionAction(ServerTestData.VALVE_ADDRESS, 0), RoutineTemplates.actions[5].create(refs))
         assertEquals(ValveThermostatAction(ServerTestData.VALVE_ADDRESS), RoutineTemplates.actions[6].create(refs))
         assertEquals(ValveLockAction(ServerTestData.VALVE_ADDRESS, true), RoutineTemplates.actions[7].create(refs))
+        assertEquals(ValveStageAction(ServerTestData.VALVE_ADDRESS, 3), RoutineTemplates.actions[8].create(refs))
     }
 
     @Test

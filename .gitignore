@@ -43,6 +43,7 @@ Thumbs.db
 # Geheimnisse
 .env
 *.env
+deploy.local.mk
 
 # Server-Laufzeitdaten
 server/data/

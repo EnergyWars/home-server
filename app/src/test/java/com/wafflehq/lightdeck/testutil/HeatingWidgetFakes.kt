@@ -46,6 +46,10 @@ class RecordingTrvListener : TrvStatusListener {
         events += "failure:$error"
     }
 
+    override suspend fun onBattery(percent: Int) {
+        events += "battery:$percent"
+    }
+
     override suspend fun onDeviceChanged() {
         events += "changed"
     }

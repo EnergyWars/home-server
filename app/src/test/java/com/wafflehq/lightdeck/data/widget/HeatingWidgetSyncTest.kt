@@ -2,6 +2,7 @@ package com.wafflehq.lightdeck.data.widget
 
 import com.wafflehq.lightdeck.testutil.ThermostatHarness
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
+import com.wafflehq.lightdeck.domain.trv.TrvTemperature
 import com.wafflehq.homeserver.core.valve.ValveException
 import com.wafflehq.homeserver.core.valve.ValveError
 import com.wafflehq.lightdeck.data.trv.TrvSettingsRepository
@@ -31,7 +32,7 @@ class HeatingWidgetSyncTest {
     private val scheduler = FakeHeatingScheduler()
     private val listener = HeatingWidgetListener(store, host) { NOW }
     private val harness = ThermostatHarness(radio, listener, settings)
-    private val controller = HeatingWidgetController(harness.directory, store, host, scheduler)
+    private val controller = HeatingWidgetController(harness.directory, store, host, scheduler, harness.settings)
     private val task = HeatingWidgetTask(harness.directory, harness.client, store, host)
 
     private suspend fun configured(target: Double = 21.0) {
@@ -157,7 +158,7 @@ class HeatingWidgetSyncTest {
     fun `refresh reads the status or sends what is pending`() = runTest {
         configured()
         task.refresh()
-        assertEquals(listOf("TRV.GetStatus"), radio.thermostat.methods)
+        assertEquals(listOf("TRV.GetStatus", "TRV.GetConfig"), radio.thermostat.methods)
 
         store.requestTarget(23.0)
         task.refresh()
@@ -184,6 +185,46 @@ class HeatingWidgetSyncTest {
 
         assertEquals(HeatingWidgetState(), store.current())
         assertEquals(0, radio.connectAttempts)
+    }
+
+    @Test
+    fun `plus in stage mode returns to the remembered temperature`() = runTest {
+        configured()
+        harness.settings.rememberComfortTarget(TRV_ADDRESS, 22.5)
+        store.recordStatus(ValveStatusDto(19.5, 4.0, 35, false, minValvePercent = 35), NOW)
+
+        controller.onWarmer()
+
+        assertEquals(22.5, store.current().pendingTarget)
+    }
+
+    @Test
+    fun `minus in stage mode goes to frost protection`() = runTest {
+        configured()
+        harness.settings.rememberComfortTarget(TRV_ADDRESS, 22.5)
+        store.recordStatus(ValveStatusDto(19.5, 4.0, 35, false, minValvePercent = 35), NOW)
+
+        controller.onColder()
+
+        assertEquals(TrvTemperature.MIN_CELSIUS, store.current().pendingTarget)
+    }
+
+    @Test
+    fun `sending records the last known battery level`() = runTest {
+        configured()
+        harness.settings.rememberBattery(TRV_ADDRESS, 42)
+
+        task.refresh()
+
+        assertEquals(42, store.current().batteryPercent)
+    }
+
+    @Test
+    fun `the listener stores the battery level`() = runTest {
+        listener.onBattery(64)
+
+        assertEquals(64, store.current().batteryPercent)
+        assertEquals(1, host.refreshes)
     }
 
     @Test

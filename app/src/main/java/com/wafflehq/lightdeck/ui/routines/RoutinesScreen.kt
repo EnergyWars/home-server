@@ -90,7 +90,7 @@ fun RoutinesContent(
     actions: RoutinesActions,
 ) {
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    val describer = RoutineDescriber(RoutineReferences(data.snapshot, data.valves))
+    val describer = RoutineDescriber(RoutineReferences(data.snapshot, data.valves, data.sensors))
     PageScaffold(
         title = stringResource(R.string.nav_routines),
         shell = shell,

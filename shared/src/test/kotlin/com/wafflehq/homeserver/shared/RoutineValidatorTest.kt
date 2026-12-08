@@ -1,5 +1,6 @@
 package com.wafflehq.homeserver.shared
 
+import com.wafflehq.homeserver.shared.routine.ValveStageAction
 import com.wafflehq.homeserver.shared.model.LightCommandDto
 import com.wafflehq.homeserver.shared.model.XyColor
 import com.wafflehq.homeserver.shared.routine.ActionDto
@@ -210,6 +211,15 @@ class RoutineValidatorTest {
                 RoutineIssueCode.DELAY_OUT_OF_RANGE,
             ),
             issues,
+        )
+    }
+
+    @Test
+    fun `valve stage actions are checked`() {
+        assertEquals(emptyList(), codes(routine(actions = listOf(ValveStageAction("v", 0), ValveStageAction("v", 5)))))
+        assertEquals(
+            listOf(RoutineIssueCode.VALUE_OUT_OF_RANGE, RoutineIssueCode.VALUE_OUT_OF_RANGE, RoutineIssueCode.MISSING_REFERENCE),
+            codes(routine(actions = listOf(ValveStageAction("v", 6), ValveStageAction("v", -1), ValveStageAction("", 1)))),
         )
     }
 

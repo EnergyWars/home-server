@@ -30,10 +30,10 @@ class MigrationsTest {
     }
 
     @Test
-    fun `migration 1 creates the full schema`() {
+    fun `migration 1 creates the base schema`() {
         val db = Database.inMemory()
         assertEquals(0, db.blocking { it.userVersion() })
-        assertEquals(1, Migrations.migrate(db))
+        assertEquals(1, Migrations.migrate(db, Migrations.all.take(1)))
         assertEquals(listOf("key", "value"), columns(db, "settings"))
         assertEquals(
             listOf("id", "name", "enabled", "definition", "last_run_at", "last_result", "created_at", "updated_at"),
@@ -45,14 +45,59 @@ class MigrationsTest {
             columns(db, "events"),
         )
         assertTrue(indexes(db, "events").containsAll(listOf("idx_events_timestamp", "idx_events_source_id")))
-        assertEquals(Migrations.latestVersion, db.blocking { it.userVersion() })
+        assertEquals(emptyList(), columns(db, "light_history"))
+    }
+
+    @Test
+    fun `migration 2 adds history tables to an existing database and keeps data`() {
+        val db = Database.inMemory()
+        Migrations.migrate(db, Migrations.all.take(1))
+        db.blocking { it.update("INSERT INTO valves(address, name, created_at) VALUES('AA:BB:CC:DD:EE:FF', 'Bad', 'now')") }
+        assertEquals(2, Migrations.migrate(db, Migrations.all.take(2)))
+        assertEquals(listOf("id", "light_id", "light_name", "timestamp", "level"), columns(db, "light_history"))
+        assertEquals(
+            listOf("id", "address", "valve_name", "timestamp", "position", "current_celsius", "target_celsius"),
+            columns(db, "valve_history"),
+        )
+        assertTrue(indexes(db, "light_history").containsAll(listOf("idx_light_history_light_time", "idx_light_history_time")))
+        assertTrue(indexes(db, "valve_history").containsAll(listOf("idx_valve_history_address_time", "idx_valve_history_time")))
+        assertEquals(listOf("Bad"), db.blocking { conn -> conn.select("SELECT name FROM valves") { it.getString(1) } })
+        assertEquals(2, db.blocking { it.userVersion() })
+    }
+
+    @Test
+    fun `migration 3 adds sensors heating locks and the external sensor and keeps data`() {
+        val db = Database.inMemory()
+        Migrations.migrate(db, Migrations.all.take(2))
+        db.blocking { it.update("INSERT INTO valves(address, name, created_at) VALUES('AA:BB:CC:DD:EE:FF', 'Bad', 'now')") }
+        assertEquals(3, Migrations.migrate(db))
+        assertEquals(
+            listOf("address", "name", "kind", "reading", "last_seen", "contact_changed_at", "created_at"),
+            columns(db, "sensors"),
+        )
+        assertEquals(listOf("id", "address", "timestamp", "temperature", "humidity", "contact_open"), columns(db, "sensor_history"))
+        assertTrue(indexes(db, "sensor_history").containsAll(listOf("idx_sensor_history_address_time", "idx_sensor_history_time")))
+        assertEquals(listOf("id", "name", "definition", "created_at"), columns(db, "heating_locks"))
+        assertEquals(listOf("address", "state"), columns(db, "locked_valves"))
+        assertEquals(listOf("address", "name", "created_at", "external_sensor"), columns(db, "valves"))
+        assertEquals(
+            listOf("Bad" to null),
+            db.blocking { conn -> conn.select("SELECT name, external_sensor FROM valves") { it.getString(1) to it.getString(2) } },
+        )
+    }
+
+    @Test
+    fun `fresh database migrates to the latest version`() {
+        val db = Database.inMemory()
+        assertEquals(Migrations.latestVersion, Migrations.migrate(db))
+        assertEquals(3, Migrations.latestVersion)
     }
 
     @Test
     fun `migration is idempotent and keeps data`() {
         val db = migratedDatabase()
         db.blocking { it.update("INSERT INTO settings(key, value) VALUES('a', 'b')") }
-        assertEquals(1, Migrations.migrate(db))
+        assertEquals(Migrations.latestVersion, Migrations.migrate(db))
         assertEquals(listOf("b"), db.blocking { conn -> conn.select("SELECT value FROM settings") { it.getString(1) } })
     }
 
@@ -78,9 +123,10 @@ class MigrationsTest {
         val url = "jdbc:sqlite:${dir.resolve("test.db")}"
         Database.open(url).use { Migrations.migrate(it) }
         Database.open(url).use { db ->
-            assertEquals(1, db.blocking { it.userVersion() })
-            val steps = listOf(Migrations.all.first(), Migration(2, listOf("ALTER TABLE valves ADD COLUMN note TEXT")))
-            assertEquals(2, Migrations.migrate(db, steps))
+            assertEquals(Migrations.latestVersion, db.blocking { it.userVersion() })
+            val next = Migrations.latestVersion + 1
+            val steps = Migrations.all + Migration(next, listOf("ALTER TABLE valves ADD COLUMN note TEXT"))
+            assertEquals(next, Migrations.migrate(db, steps))
             assertTrue("note" in columns(db, "valves"))
         }
     }
@@ -183,5 +229,43 @@ class RepositoriesTest {
         assertEquals(listOf("t1"), repo.page(4, 10, EventSource.VALVE).map { it.type })
         assertEquals(2, repo.pruneBefore(base.plusSeconds(7200)))
         assertEquals(3, repo.page(null, 10, null).size)
+    }
+
+    @Test
+    fun `light history keeps the latest level per light and prunes older rows`() = runTest {
+        val repo = LightHistoryRepository(db)
+        repo.appendAll(emptyList())
+        repo.appendAll(
+            listOf(
+                LightLevelRecord("a", "Desk", 1_000, 50),
+                LightLevelRecord("b", "Hall", 1_500, 100),
+                LightLevelRecord("a", "Desk", 2_000, 0),
+                LightLevelRecord("a", "Desk lamp", 3_000, 80),
+            ),
+        )
+        assertEquals(
+            listOf(LightLevelRecord("a", "Desk lamp", 3_000, 80), LightLevelRecord("b", "Hall", 1_500, 100)),
+            repo.latestPerLight().sortedBy { it.lightId },
+        )
+        assertEquals(listOf(50, 100), repo.latestPerLight(2_000).sortedBy { it.lightId }.map { it.level })
+        assertEquals(listOf(1_500L, 2_000L), repo.between(1_500, 3_000).map { it.timestamp })
+        assertEquals(2, repo.pruneBefore(Instant.ofEpochMilli(10_000)))
+        assertEquals(listOf(3_000L, 1_500L), repo.latestPerLight().sortedBy { it.lightId }.map { it.timestamp })
+        assertEquals(2, repo.between(0, 10_000).size)
+    }
+
+    @Test
+    fun `valve history stores samples with optional values`() = runTest {
+        val repo = ValveHistoryRepository(db)
+        repo.append(ValveSampleRecord("AA", "Bad", 1_000, 20, 19.5, 21.0))
+        repo.append(ValveSampleRecord("AA", "Bad", 2_000, null, null, null))
+        repo.append(ValveSampleRecord("BB", "Flur", 1_500, 70))
+        assertEquals(
+            listOf(ValveSampleRecord("AA", "Bad", 1_000, 20, 19.5, 21.0), ValveSampleRecord("BB", "Flur", 1_500, 70)),
+            repo.latestPerValve(2_000).sortedBy { it.address },
+        )
+        assertEquals(listOf(ValveSampleRecord("AA", "Bad", 2_000, null, null, null)), repo.between(2_000, 3_000))
+        assertEquals(2, repo.pruneBefore(Instant.ofEpochMilli(2_000)))
+        assertEquals(1, repo.between(0, 3_000).size)
     }
 }

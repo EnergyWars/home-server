@@ -269,7 +269,7 @@ private fun AiCard(configured: Boolean, ai: AiState, actions: EditorActions) {
 }
 
 @Composable
-private fun ItemSection(
+internal fun ItemSection(
     section: Section,
     title: Int,
     hint: Int,
@@ -314,7 +314,7 @@ private fun ItemSection(
 }
 
 @Composable
-private fun <T : Any> ItemDialog(
+internal fun <T : Any> ItemDialog(
     title: Int,
     types: List<ItemType<T>>,
     initial: T,

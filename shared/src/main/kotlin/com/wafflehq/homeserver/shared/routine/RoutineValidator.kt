@@ -1,5 +1,6 @@
 package com.wafflehq.homeserver.shared.routine
 
+import com.wafflehq.homeserver.shared.model.HeatingStage
 import com.wafflehq.homeserver.shared.model.LightCommandDto
 import com.wafflehq.homeserver.shared.model.ValveLimits
 import com.wafflehq.homeserver.shared.util.TimeOfDay
@@ -85,9 +86,13 @@ object RoutineValidator {
         is ButtonTrigger -> referenceIssue(trigger.buttonId)
             ?: RoutineIssueCode.UNKNOWN_BUTTON_EVENT.takeIf { trigger.event !in ButtonEvents.ALL }
         is LightStateTrigger -> referenceIssue(trigger.targetId)
+        is ContactTrigger -> referenceIssue(trigger.sensorId)
+            ?: RoutineIssueCode.MINUTES_OUT_OF_RANGE.takeIf { trigger.minutes !in 0..MAX_NO_MOTION_MINUTES }
+        is HumidityTrigger -> referenceIssue(trigger.sensorId) ?: humidityIssue(trigger.percent)
+        is BrightnessTrigger -> referenceIssue(trigger.sensorId)
     }
 
-    private fun conditionIssue(condition: ConditionDto): RoutineIssueCode? = when (condition) {
+    fun conditionIssue(condition: ConditionDto): RoutineIssueCode? = when (condition) {
         is TimeWindowCondition -> timeIssue(condition.from) ?: timeIssue(condition.to)
         is WeekdayCondition -> daysIssue(condition.days)
         is DayPhaseCondition -> null
@@ -95,6 +100,9 @@ object RoutineValidator {
         is LightStateCondition -> referenceIssue(condition.targetId)
         is MotionStateCondition -> referenceIssue(condition.sensorId)
         is TemperatureCondition -> referenceIssue(condition.sourceId) ?: celsiusIssue(condition.celsius)
+        is ContactCondition -> referenceIssue(condition.sensorId)
+        is HumidityCondition -> referenceIssue(condition.sensorId) ?: humidityIssue(condition.percent)
+        is BrightnessCondition -> referenceIssue(condition.sensorId)
     }
 
     private fun actionIssue(action: ActionDto): RoutineIssueCode? = when (action) {
@@ -110,6 +118,8 @@ object RoutineValidator {
         is ValveBoostStopAction -> referenceIssue(action.address)
         is ValvePositionAction -> referenceIssue(action.address)
             ?: RoutineIssueCode.VALUE_OUT_OF_RANGE.takeIf { !ValveLimits.isPositionAllowed(action.percent) }
+        is ValveStageAction -> referenceIssue(action.address)
+            ?: RoutineIssueCode.VALUE_OUT_OF_RANGE.takeIf { HeatingStage.ofLevel(action.stage) == null }
         is ValveThermostatAction -> referenceIssue(action.address)
         is ValveLockAction -> referenceIssue(action.address)
         is MotionSensorAction -> referenceIssue(action.sensorId)
@@ -135,6 +145,9 @@ object RoutineValidator {
 
     private fun referenceIssue(id: String): RoutineIssueCode? =
         RoutineIssueCode.MISSING_REFERENCE.takeIf { id.isBlank() }
+
+    private fun humidityIssue(percent: Int): RoutineIssueCode? =
+        RoutineIssueCode.VALUE_OUT_OF_RANGE.takeIf { percent !in 0..100 }
 
     private fun luxIssue(lux: Double): RoutineIssueCode? =
         RoutineIssueCode.VALUE_OUT_OF_RANGE.takeIf { lux !in 0.0..MAX_LUX }

@@ -1,5 +1,7 @@
 package com.wafflehq.lightdeck.data.widget
 
+import com.wafflehq.lightdeck.data.trv.HeatingLocks
+import com.wafflehq.lightdeck.data.trv.TrvSettingsRepository
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
 import com.wafflehq.homeserver.core.valve.ValveException
 import com.wafflehq.homeserver.core.valve.ValveError
@@ -41,6 +43,11 @@ class HeatingWidgetListener(
         host.refresh()
     }
 
+    override suspend fun onBattery(percent: Int) {
+        store.recordBattery(percent)
+        host.refresh()
+    }
+
     override suspend fun onDeviceChanged() = host.refresh()
 
     override suspend fun onRemoved() {
@@ -54,12 +61,13 @@ class HeatingWidgetController(
     private val store: HeatingWidgetStore,
     private val host: HeatingWidgetHost,
     private val scheduler: HeatingWorkScheduler,
+    private val memory: TrvSettingsRepository,
 ) {
     private val mutex = Mutex()
 
-    suspend fun onColder() = changeTarget(HeatingWidgetDisplay::canColder, TrvTemperature::colder)
+    suspend fun onColder() = changeTarget(HeatingWidgetDisplay::canColder, TrvTemperature::colder) { TrvTemperature.MIN_CELSIUS }
 
-    suspend fun onWarmer() = changeTarget(HeatingWidgetDisplay::canWarmer, TrvTemperature::warmer)
+    suspend fun onWarmer() = changeTarget(HeatingWidgetDisplay::canWarmer, TrvTemperature::warmer) { comfortTarget() }
 
     suspend fun onBoost() {
         val accepted = mutex.withLock {
@@ -74,16 +82,23 @@ class HeatingWidgetController(
 
     fun onRefresh() = scheduler.refresh()
 
-    private suspend fun changeTarget(allowed: (HeatingWidgetDisplay) -> Boolean, change: (Double) -> Double) {
+    private suspend fun changeTarget(
+        allowed: (HeatingWidgetDisplay) -> Boolean,
+        change: (Double) -> Double,
+        leaveModeTo: suspend () -> Double,
+    ) {
         val revision = mutex.withLock {
             val display = display()
-            val target = display.targetCelsius
-            if (target == null || !allowed(display)) null else store.requestTarget(change(target))
+            val target = if (display.leavesMode) leaveModeTo() else display.targetCelsius?.let(change)
+            if (target == null || !allowed(display)) null else store.requestTarget(target)
         } ?: return
         host.refresh()
         delay(DEBOUNCE_MILLIS)
         if (store.current().revision == revision) scheduler.send()
     }
+
+    private suspend fun comfortTarget(): Double =
+        directory.selectedNow()?.device?.address?.let { memory.comfortTarget(it) } ?: TrvTemperature.DEFAULT_CELSIUS
 
     private suspend fun display(): HeatingWidgetDisplay =
         HeatingWidgetDisplay.of(directory.selectedNow() != null, store.current())
@@ -98,6 +113,7 @@ class HeatingWidgetTask(
     private val client: ThermostatClient,
     private val store: HeatingWidgetStore,
     private val host: HeatingWidgetHost,
+    private val locks: HeatingLocks = HeatingLocks.None,
 ) {
     suspend fun send() {
         val address = address() ?: return
@@ -110,6 +126,8 @@ class HeatingWidgetTask(
             }
         }
         store.completeCommand(state.revision)
+        recordLock(address)
+        recordBattery(address)
         host.refresh()
     }
 
@@ -120,10 +138,24 @@ class HeatingWidgetTask(
         }
         val address = address() ?: return
         attempt { client.readStatus(address) }
+        recordLock(address)
+        recordBattery(address)
     }
 
     suspend fun periodic() {
         if (host.anyPlaced()) refresh()
+    }
+
+    private suspend fun recordLock(address: String) {
+        if (locks.active(address).isEmpty()) return
+        store.recordFailure(ValveError.LOCKED)
+        host.refresh()
+    }
+
+    private suspend fun recordBattery(address: String) {
+        val battery = directory.selectedNow()?.serverValve?.batteryPercent ?: client.lastBattery(address) ?: return
+        client.reportBattery(address, battery)
+        store.recordBattery(battery)
     }
 
     private suspend fun address(): String? {

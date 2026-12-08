@@ -54,66 +54,66 @@ class HueRoutingTest {
     }
 
     private var now = 0L
-    private val state = RouteState(clock = { now }, serverRetryMillis = 1_000)
+    private val state = RouteState(clock = { now }, directRetryMillis = 1_000)
     private val server = RecordingGateway("server")
     private val direct = RecordingGateway("direct")
     private val gateway = RoutedHueGateway(mapOf(ControlRoute.SERVER to server, ControlRoute.DIRECT to direct), state)
 
     @Test
-    fun `the server is preferred and its success is remembered`() = runTest {
-        assertEquals("server", gateway.snapshot().fetchedAt)
-        assertEquals(ControlRoute.SERVER, state.route.value)
-        assertTrue(direct.calls.isEmpty())
+    fun `direct is preferred and its success is remembered`() = runTest {
+        assertEquals("direct", gateway.snapshot().fetchedAt)
+        assertEquals(ControlRoute.DIRECT, state.route.value)
+        assertTrue(server.calls.isEmpty())
     }
 
     @Test
-    fun `network errors fall back to direct and back off the server`() = runTest {
-        server.failure = ServerException(ServerException.NETWORK)
+    fun `connection errors fall back to the server and back off direct`() = runTest {
+        direct.failure = HueException.Unreachable()
         gateway.setLight("l1", LightCommandDto(on = true))
-        assertEquals(listOf("light l1"), direct.calls)
-        assertEquals(ControlRoute.DIRECT, state.route.value)
+        assertEquals(listOf("light l1"), server.calls)
+        assertEquals(ControlRoute.SERVER, state.route.value)
 
         gateway.setGroup("g1", LightCommandDto(on = false))
-        assertEquals(listOf("light l1"), server.calls)
-        assertEquals(listOf("light l1", "group g1"), direct.calls)
+        assertEquals(listOf("light l1"), direct.calls)
+        assertEquals(listOf("light l1", "group g1"), server.calls)
 
         now = 1_001
-        server.failure = null
+        direct.failure = null
         gateway.recallScene("s1", 50.0)
-        assertEquals(listOf("light l1", "scene s1 50.0"), server.calls)
-        assertEquals(ControlRoute.SERVER, state.route.value)
+        assertEquals(listOf("light l1", "scene s1 50.0"), direct.calls)
+        assertEquals(ControlRoute.DIRECT, state.route.value)
     }
 
     @Test
-    fun `when direct fails during back off the server is tried again`() = runTest {
-        server.failure = ServerException(ErrorCodes.BRIDGE_UNREACHABLE)
-        gateway.updateMotionSensor("m1", MotionSensorSettingsDto(enabled = false))
+    fun `when the server fails during back off direct is tried again`() = runTest {
         direct.failure = HueException.Unreachable()
-        server.failure = null
+        gateway.updateMotionSensor("m1", MotionSensorSettingsDto(enabled = false))
+        server.failure = ServerException(ServerException.NETWORK)
+        direct.failure = null
         gateway.snapshot()
-        assertEquals(listOf("motion m1 false", "snapshot"), server.calls)
+        assertEquals(listOf("motion m1 false", "snapshot"), direct.calls)
     }
 
     @Test
-    fun `validation errors are not retried on another route`() = runTest {
-        server.failure = ServerException(ErrorCodes.VALIDATION)
-        assertThrows(ServerException::class.java) { kotlinx.coroutines.runBlocking { gateway.snapshot() } }
-        assertTrue(direct.calls.isEmpty())
+    fun `rejected requests are not retried on another route`() = runTest {
+        direct.failure = HueException.Api("rejected")
+        assertThrows(HueException.Api::class.java) { kotlinx.coroutines.runBlocking { gateway.snapshot() } }
+        assertTrue(server.calls.isEmpty())
     }
 
     @Test
     fun `the last route rethrows its error`() = runTest {
-        server.failure = ServerException(ServerException.NETWORK)
         direct.failure = HueException.Unreachable()
+        server.failure = ServerException(ServerException.NETWORK)
         val error = runCatching { gateway.snapshot() }.exceptionOrNull()
-        assertTrue(error is HueException.Unreachable)
+        assertTrue(error is ServerException)
     }
 
     @Test
     fun `cancellation is never swallowed`() = runTest {
-        server.failure = CancellationException("stop")
+        direct.failure = CancellationException("stop")
         assertTrue(runCatching { gateway.snapshot() }.exceptionOrNull() is CancellationException)
-        assertTrue(direct.calls.isEmpty())
+        assertTrue(server.calls.isEmpty())
     }
 
     @Test
@@ -121,11 +121,11 @@ class HueRoutingTest {
         assertEquals(listOf(ControlRoute.SERVER), state.order(server = true, direct = false))
         assertEquals(listOf(ControlRoute.DIRECT), state.order(server = false, direct = true))
         assertEquals(emptyList<ControlRoute>(), state.order(server = false, direct = false))
-        state.skipped(ControlRoute.SERVER)
-        assertEquals(listOf(ControlRoute.DIRECT, ControlRoute.SERVER), state.order(server = true, direct = true))
+        state.skipped(ControlRoute.DIRECT)
+        assertEquals(listOf(ControlRoute.SERVER, ControlRoute.DIRECT), state.order(server = true, direct = true))
         state.reset()
         assertNull(state.route.value)
-        assertEquals(listOf(ControlRoute.SERVER, ControlRoute.DIRECT), state.order(server = true, direct = true))
+        assertEquals(listOf(ControlRoute.DIRECT, ControlRoute.SERVER), state.order(server = true, direct = true))
         assertThrows(IllegalStateException::class.java) {
             kotlinx.coroutines.runBlocking { state.call(emptyMap<ControlRoute, HueGateway>()) { it.snapshot() } }
         }

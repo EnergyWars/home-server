@@ -50,6 +50,7 @@ class TrvStatusListenerTest {
     fun `the default listener ignores everything`() = runTest {
         TrvStatusListener.None.onStatus(ValveStatusDto(null, null, null, false))
         TrvStatusListener.None.onFailure(ValveError.REJECTED)
+        TrvStatusListener.None.onBattery(50)
         TrvStatusListener.None.onDeviceChanged()
         TrvStatusListener.None.onRemoved()
 

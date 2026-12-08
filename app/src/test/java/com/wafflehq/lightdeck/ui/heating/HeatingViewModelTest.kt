@@ -1,17 +1,23 @@
 package com.wafflehq.lightdeck.ui.heating
 
-import com.wafflehq.lightdeck.testutil.ThermostatHarness
-import com.wafflehq.homeserver.core.valve.ValveException
+import com.wafflehq.homeserver.shared.model.HeatingStage
+import com.wafflehq.homeserver.shared.model.HeatingMode
 import com.wafflehq.homeserver.core.valve.ValveError
+import com.wafflehq.homeserver.core.valve.ValveException
+import com.wafflehq.lightdeck.data.connection.ConnectionMode
 import com.wafflehq.lightdeck.data.trv.TrvScanMode
 import com.wafflehq.lightdeck.data.trv.TrvSettingsRepository
 import com.wafflehq.lightdeck.domain.trv.TrvCandidate
 import com.wafflehq.lightdeck.domain.trv.TrvDevice
+import com.wafflehq.lightdeck.testutil.FakeHomeServerApi
 import com.wafflehq.lightdeck.testutil.FakePreferencesDataStore
 import com.wafflehq.lightdeck.testutil.FakeTrvRadio
 import com.wafflehq.lightdeck.testutil.MainDispatcherRule
 import com.wafflehq.lightdeck.testutil.RecordingTrvListener
+import com.wafflehq.lightdeck.testutil.ServerTestData
 import com.wafflehq.lightdeck.testutil.TRV_ADDRESS
+import com.wafflehq.lightdeck.testutil.TestServerConnection
+import com.wafflehq.lightdeck.testutil.ThermostatHarness
 import com.wafflehq.lightdeck.testutil.trvAdvertisement
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -42,7 +48,7 @@ class HeatingViewModelTest {
 
     private val harness by lazy { ThermostatHarness(radio, listener, settings) }
 
-    private fun viewModel() = HeatingViewModel(radio, harness.client, settings, harness.directory, harness.api)
+    private fun viewModel() = HeatingViewModel(radio, harness.client, settings, harness.directory, harness.api, harness.locks)
 
     @Test
     fun `pairing and removing keep listeners informed`() = runTest {
@@ -88,6 +94,19 @@ class HeatingViewModelTest {
         runCurrent()
         assertFalse(viewModel.uiState.value.searching)
         assertTrue(viewModel.uiState.value.searched)
+    }
+
+    @Test
+    fun `server search keeps an unknown signal strength unknown`() = runTest {
+        val api = FakeHomeServerApi().apply { candidates = listOf(ServerTestData.candidate.copy(rssi = null)) }
+        val server = ThermostatHarness(radio, listener, settings, api, ConnectionMode.AUTO, TestServerConnection)
+        val viewModel = HeatingViewModel(radio, server.client, settings, server.directory, api, server.locks)
+        advanceUntilIdle()
+
+        viewModel.startSearch()
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.candidates.single().rssi)
     }
 
     @Test
@@ -244,6 +263,122 @@ class HeatingViewModelTest {
     }
 
     @Test
+    fun `a stage hides the temperature and plus returns to the previous one`() = runTest {
+        val viewModel = pairedViewModel()
+
+        viewModel.selectStage(HeatingStage.FOUR)
+        assertEquals(HeatingMode.STAGE, viewModel.uiState.value.mode)
+        assertEquals(HeatingStage.FOUR, viewModel.uiState.value.shownStage)
+        advanceUntilIdle()
+        assertEquals(50, radio.thermostat.minPosition)
+        assertEquals(4.0, radio.thermostat.target, 0.0)
+        assertNull(viewModel.uiState.value.pendingStage)
+
+        viewModel.warmer()
+        assertEquals(HeatingMode.TEMPERATURE, viewModel.uiState.value.mode)
+        assertNull(viewModel.uiState.value.shownStage)
+        assertEquals(21.0, viewModel.uiState.value.shownTarget)
+        advanceUntilIdle()
+        assertEquals(0, radio.thermostat.minPosition)
+        assertEquals(21.0, radio.thermostat.target, 0.0)
+    }
+
+    @Test
+    fun `the valve position is read again after a stage until it arrived`() = runTest {
+        val viewModel = pairedViewModel()
+        radio.thermostat.methods.clear()
+
+        viewModel.selectStage(HeatingStage.FOUR)
+        advanceTimeBy(1_000)
+        runCurrent()
+        radio.thermostat.valve = 50
+        advanceUntilIdle()
+
+        assertEquals(50, viewModel.uiState.value.status?.valvePercent)
+        assertEquals(2, radio.thermostat.methods.count { it == "TRV.GetStatus" })
+    }
+
+    @Test
+    fun `leaving a stage reads the valve again until it moved`() = runTest {
+        val viewModel = pairedViewModel()
+        viewModel.selectStage(HeatingStage.FOUR)
+        advanceUntilIdle()
+        radio.thermostat.methods.clear()
+
+        viewModel.colder()
+        assertEquals(4.0, viewModel.uiState.value.pendingTarget)
+        advanceTimeBy(HeatingViewModel.TARGET_DEBOUNCE_MS + 500)
+        runCurrent()
+        assertEquals(0, radio.thermostat.minPosition)
+        assertEquals(4.0, radio.thermostat.target, 0.0)
+        radio.thermostat.valve = 10
+        advanceUntilIdle()
+
+        assertEquals(10, viewModel.uiState.value.status?.valvePercent)
+        assertEquals(2, radio.thermostat.methods.count { it == "TRV.GetStatus" })
+    }
+
+    @Test
+    fun `following the valve gives up after a few reads`() = runTest {
+        val viewModel = pairedViewModel()
+        radio.thermostat.methods.clear()
+
+        viewModel.selectStage(HeatingStage.FIVE)
+        advanceUntilIdle()
+
+        val reads = radio.thermostat.methods.count { it == "TRV.GetStatus" }
+        assertEquals(1 + HeatingViewModel.VALVE_FOLLOW_UP_DELAYS_MS.size, reads)
+    }
+
+    @Test
+    fun `a failed stage change is not followed up`() = runTest {
+        val viewModel = pairedViewModel()
+        radio.connectError = ValveException(ValveError.UNREACHABLE)
+        radio.connectAttempts = 0
+
+        viewModel.selectStage(HeatingStage.TWO)
+        advanceUntilIdle()
+
+        assertEquals(2, radio.connectAttempts)
+    }
+
+    @Test
+    fun `choosing a stage cancels a waiting temperature change`() = runTest {
+        val viewModel = pairedViewModel()
+
+        viewModel.warmer()
+        viewModel.selectStage(HeatingStage.ONE)
+        advanceUntilIdle()
+
+        assertEquals(4.0, radio.thermostat.target, 0.0)
+        assertEquals(15, radio.thermostat.minPosition)
+        assertNull(viewModel.uiState.value.pendingTarget)
+    }
+
+    @Test
+    fun `without a thermostat no stage can be chosen`() = runTest {
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        viewModel.selectStage(HeatingStage.TWO)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.mode)
+        assertEquals(0, radio.connectAttempts)
+    }
+
+    @Test
+    fun `the last battery level is shown right away`() = runTest {
+        settings.rememberBattery(TRV_ADDRESS, 55)
+        settings.save(TrvDevice(TRV_ADDRESS, "Bath"))
+
+        val viewModel = viewModel()
+        advanceUntilIdle()
+
+        assertEquals(55, viewModel.uiState.value.batteryPercent)
+    }
+
+    @Test
     fun `quick temperature taps are sent once`() = runTest {
         val viewModel = pairedViewModel()
         radio.thermostat.methods.clear()
@@ -255,7 +390,10 @@ class HeatingViewModelTest {
         assertEquals(22.0, viewModel.uiState.value.shownTarget)
         advanceUntilIdle()
 
-        assertEquals(listOf("TRV.SetTarget", "TRV.GetStatus"), radio.thermostat.methods)
+        assertEquals(
+            listOf("TRV.SetConfig", "TRV.SetTarget", "TRV.GetStatus", "TRV.GetConfig"),
+            radio.thermostat.methods,
+        )
         assertEquals(22.0, radio.thermostat.target, 0.0)
         assertNull(viewModel.uiState.value.pendingTarget)
         assertFalse(viewModel.uiState.value.busy)
@@ -378,5 +516,53 @@ class HeatingViewModelTest {
         advanceUntilIdle()
 
         assertTrue(radio.links.isEmpty())
+    }
+
+    @Test
+    fun `valve calibration is started and announced`() = runTest {
+        radio.thermostat.errors = listOf("not_calibrated")
+        val viewModel = pairedViewModel()
+
+        viewModel.calibrateValve()
+        advanceUntilIdle()
+
+        assertTrue("TRV.Calibrate" in radio.thermostat.methods)
+        assertTrue(viewModel.uiState.value.valveCalibrationStarted)
+        assertTrue(viewModel.uiState.value.status!!.issues.isEmpty())
+        assertFalse(viewModel.uiState.value.busy)
+    }
+
+    @Test
+    fun `a failed valve calibration is shown and not announced`() = runTest {
+        val viewModel = pairedViewModel()
+        radio.connectError = ValveException(ValveError.UNREACHABLE)
+
+        viewModel.calibrateValve()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.valveCalibrationStarted)
+        assertEquals(ValveError.UNREACHABLE, viewModel.uiState.value.failure?.error)
+    }
+
+    @Test
+    fun `the calibration notice is forgotten with the device`() = runTest {
+        val viewModel = pairedViewModel()
+        viewModel.calibrateValve()
+        advanceUntilIdle()
+
+        viewModel.remove()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.valveCalibrationStarted)
+    }
+
+    @Test
+    fun `valve calibration without device does nothing`() = runTest {
+        val viewModel = viewModel()
+        viewModel.calibrateValve()
+        advanceUntilIdle()
+
+        assertTrue(radio.links.isEmpty())
+        assertFalse(viewModel.uiState.value.valveCalibrationStarted)
     }
 }

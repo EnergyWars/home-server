@@ -21,7 +21,7 @@ Zum Server gehört die Android-App „HomeDeck“ (`app/`). Sie ersetzt Lightdec
 
 ## Update per Make
 
-`make deploy` baut das Paket, kopiert es per SSH auf den Server (`SERVER_HOST`, Standard `simon@192.168.2.191`), installiert es und prüft `/health`. Weitere Ziele: `make deploy-only` (vorhandenes Paket), `make health`, `make status`, `make logs`, `make restart`, `make token`.
+`make deploy` baut das Paket, kopiert es per SSH auf den Server (`SERVER_HOST`, Standard `pi@raspberrypi.local`; eigenes Ziel in der nicht eingecheckten Datei `deploy.local.mk`, z. B. `SERVER_HOST = user@192.0.2.10`), installiert es und prüft `/health`. Weitere Ziele: `make deploy-only` (vorhandenes Paket), `make health`, `make status`, `make logs`, `make restart`, `make token`.
 
 ## Raspberry Pi einrichten
 
@@ -98,9 +98,12 @@ Das TLS-Zertifikat der Bridge wird beim ersten Kontakt gepinnt (Trust on first u
 | Server | `GET /api/v1/status`, `GET/PUT /api/v1/settings` |
 | Bridge | `GET/DELETE /api/v1/hue/bridge`, `POST /api/v1/hue/discover`, `POST /api/v1/hue/pair`, `POST /api/v1/hue/app-key`, `POST /api/v1/hue/refresh` |
 | Hue | `GET /api/v1/hue/snapshot`, `GET /api/v1/devices`, `GET /api/v1/lights[/{id}]`, `PUT /api/v1/lights/{id}/state`, `GET /api/v1/groups`, `PUT /api/v1/groups/{id}/state`, `GET /api/v1/scenes`, `POST /api/v1/scenes/{id}/recall?brightness=&transitionMs=`, `GET /api/v1/sensors/motion[/{id}]`, `PATCH /api/v1/sensors/motion/{id}`, `GET /api/v1/buttons` |
-| Ventile | `GET/POST /api/v1/valves`, `POST /api/v1/valves/scan`, `GET/PATCH/DELETE /api/v1/valves/{mac}`, `POST /api/v1/valves/{mac}/refresh`, `PUT /api/v1/valves/{mac}/target`, `POST/DELETE /api/v1/valves/{mac}/boost`, `GET/PUT /api/v1/valves/{mac}/offset`, `PUT/DELETE /api/v1/valves/{mac}/position` (feste Öffnung / zurück zur Temperaturregelung), `PUT /api/v1/valves/{mac}/lock` (Kindersicherung) |
+| Ventile | `GET/POST /api/v1/valves`, `POST /api/v1/valves/scan`, `GET/PATCH/DELETE /api/v1/valves/{mac}`, `POST /api/v1/valves/{mac}/refresh`, `PUT /api/v1/valves/{mac}/target`, `PUT /api/v1/valves/{mac}/stage` (Heizstufe 0–5), `POST/DELETE /api/v1/valves/{mac}/boost`, `GET/PUT /api/v1/valves/{mac}/offset`, `PUT/DELETE /api/v1/valves/{mac}/position` (feste Öffnung / zurück zur Temperaturregelung), `PUT /api/v1/valves/{mac}/lock` (Kindersicherung), `POST /api/v1/valves/{mac}/calibrate` (Motor-Kalibrierung neu anstoßen, dauert ca. 10 s) |
 | Routinen | `GET/POST /api/v1/routines`, `POST /api/v1/routines/validate`, `GET/PUT/DELETE /api/v1/routines/{id}`, `POST /api/v1/routines/{id}/run` |
 | Ereignisse | `GET /api/v1/events?limit=&before=&source=`, `GET /api/v1/events/stream` (Server-Sent Events) |
+| Verlauf | `GET /api/v1/history/lights?from=&to=&resolution=hour\|day`, `GET /api/v1/history/valves?from=&to=&resolution=hour\|day`, `GET /api/v1/history/sensors?from=&to=&resolution=hour\|day` |
+| Funksensoren | `GET/POST /api/v1/ble-sensors`, `POST /api/v1/ble-sensors/scan`, `PATCH/DELETE /api/v1/ble-sensors/{mac}`, `PUT /api/v1/valves/{mac}/external-sensor` |
+| Heizsperren | `GET/POST /api/v1/heating-locks`, `PUT/DELETE /api/v1/heating-locks/{id}`, `GET /api/v1/heating-lock-status` |
 
 Beispiel:
 
@@ -119,7 +122,7 @@ Die App nutzt die Application-ID `com.wafflehq.lightdeck` und installiert sich a
 
 Unter *Einstellungen → Verbindungsart*:
 
-- **Automatisch** (Standard): über den Server, wenn er erreichbar ist, sonst direkt.
+- **Automatisch** (Standard): direkt vom Handy, sonst über den Server.
 - **Nur Server**: alles über den Raspberry Pi.
 - **Nur direkt**: wie früher Lightdeck, ohne Server.
 

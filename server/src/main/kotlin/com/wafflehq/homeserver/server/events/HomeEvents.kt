@@ -1,5 +1,7 @@
 package com.wafflehq.homeserver.server.events
 
+import com.wafflehq.homeserver.shared.model.Brightness
+import com.wafflehq.homeserver.shared.model.EventSource
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
 import com.wafflehq.homeserver.shared.routine.TargetType
 import com.wafflehq.homeserver.shared.routine.TemperatureSource
@@ -11,13 +13,20 @@ import java.time.Instant
 sealed interface HomeEvent {
     val at: Instant
 
-    data class MotionChanged(val sensorId: String, val name: String, val motion: Boolean, override val at: Instant) : HomeEvent
+    data class MotionChanged(
+        val sensorId: String,
+        val name: String,
+        val motion: Boolean,
+        override val at: Instant,
+        val source: EventSource = EventSource.HUE,
+    ) : HomeEvent
 
     data class LightLevelChanged(
         val lightLevelId: String,
         val name: String,
         val lux: Double,
         override val at: Instant,
+        val source: EventSource = EventSource.HUE,
     ) : HomeEvent
 
     data class TemperatureChanged(
@@ -28,7 +37,26 @@ sealed interface HomeEvent {
         override val at: Instant,
     ) : HomeEvent
 
-    data class ButtonPressed(val buttonId: String, val name: String, val event: String, override val at: Instant) : HomeEvent
+    data class ButtonPressed(
+        val buttonId: String,
+        val name: String,
+        val event: String,
+        override val at: Instant,
+        val source: EventSource = EventSource.HUE,
+    ) : HomeEvent
+
+    data class ContactChanged(val sensorId: String, val name: String, val open: Boolean, override val at: Instant) : HomeEvent
+
+    data class HumidityChanged(val sensorId: String, val name: String, val percent: Int, override val at: Instant) : HomeEvent
+
+    data class BrightnessChanged(
+        val sensorId: String,
+        val name: String,
+        val brightness: Brightness,
+        override val at: Instant,
+    ) : HomeEvent
+
+    data class HeatingLockChanged(val lockId: String, val name: String, val active: Boolean, override val at: Instant) : HomeEvent
 
     data class LightStateChanged(
         val targetType: TargetType,

@@ -1,5 +1,9 @@
 package com.wafflehq.lightdeck.testutil
 
+import com.wafflehq.lightdeck.data.trv.GuardedThermostatControl
+import com.wafflehq.lightdeck.data.trv.HeatingLockCache
+import com.wafflehq.lightdeck.data.trv.HeatingLocks
+import com.wafflehq.lightdeck.data.trv.SyncedHeatingLocks
 import com.wafflehq.homeserver.core.valve.ShellyValveClient
 import com.wafflehq.homeserver.core.valve.ValveClientTiming
 import com.wafflehq.lightdeck.data.connection.ConnectionMode
@@ -29,6 +33,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
@@ -53,6 +58,8 @@ class FakeThermostat {
     var valve = 40
     var boost = false
     var offset = 0.0
+    var minPosition = 0
+    var enabled = true
     var errors: List<String> = emptyList()
     val methods = mutableListOf<String>()
     var responseOverride: ((id: Int, method: String) -> String)? = null
@@ -76,11 +83,22 @@ class FakeThermostat {
                 boost = false
                 "null"
             }
+            "TRV.SetConfig" -> {
+                val config = params.getValue("config").jsonObject
+                config["enable"]?.let { enabled = it.jsonPrimitive.boolean }
+                config["min_valve_position"]?.let { minPosition = it.jsonPrimitive.int }
+                "null"
+            }
+            "TRV.GetConfig" -> """{"id":0,"enable":$enabled,"min_valve_position":$minPosition}"""
             "Temperature.SetConfig" -> {
                 offset = params.getValue("config").jsonObject.getValue("offset_C").jsonPrimitive.double
                 "null"
             }
             "Temperature.GetConfig" -> """{"id":0,"offset_C":$offset}"""
+            "TRV.Calibrate" -> {
+                errors = errors - "not_calibrated"
+                "null"
+            }
             else -> status()
         }
         return """{"id":$id,"result":$result}"""
@@ -198,11 +216,15 @@ class ThermostatHarness(
     mode: ConnectionMode = ConnectionMode.DIRECT,
     server: ServerConnection? = null,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+    val locks: HeatingLocks = SyncedHeatingLocks(api, HeatingLockCache(FakePreferencesDataStore()), radio),
 ) {
     val modes = MutableStateFlow(mode)
     val servers = MutableStateFlow(server)
     val directory = ThermostatDirectory(settings, api, modes, servers, scope)
-    val direct = DirectThermostatControl(ShellyValveClient(radio, ValveClientTiming(pollIntervalMs = 1, reconnectDelayMs = 1)))
+    val direct = GuardedThermostatControl(
+        DirectThermostatControl(ShellyValveClient(radio, ValveClientTiming(pollIntervalMs = 1, reconnectDelayMs = 1, calibrationSettleMs = 1))),
+        locks,
+    )
     val client = ThermostatClient(
         RoutedThermostatControl(
             routes = mapOf(
@@ -213,5 +235,6 @@ class ThermostatHarness(
         ),
         listener,
         direct,
+        settings,
     )
 }

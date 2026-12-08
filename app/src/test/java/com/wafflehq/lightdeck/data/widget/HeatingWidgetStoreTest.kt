@@ -61,4 +61,14 @@ class HeatingWidgetStoreTest {
 
         assertEquals(HeatingWidgetState(), store.current())
     }
+
+    @Test
+    fun `mode and battery are stored`() = runTest {
+        store.recordStatus(ValveStatusDto(minValvePercent = 25, thermostatEnabled = false), 9L)
+        store.recordBattery(81)
+
+        assertEquals(25, store.current().minValvePercent)
+        assertEquals(false, store.current().thermostatEnabled)
+        assertEquals(81, store.current().batteryPercent)
+    }
 }

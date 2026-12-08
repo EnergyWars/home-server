@@ -10,12 +10,14 @@ import com.wafflehq.homeserver.core.valve.ValveError
 import com.wafflehq.homeserver.core.valve.ValveException
 import com.wafflehq.homeserver.server.events.EventBus
 import com.wafflehq.homeserver.server.events.HomeEvent
+import com.wafflehq.homeserver.server.history.ValveSampleSink
 import com.wafflehq.homeserver.server.persistence.SettingsRepository
 import com.wafflehq.homeserver.server.persistence.StoredValve
 import com.wafflehq.homeserver.server.persistence.ValveRepository
 import com.wafflehq.homeserver.server.testutil.MutableTime
 import com.wafflehq.homeserver.server.testutil.migratedDatabase
 import com.wafflehq.homeserver.shared.model.ServerSettingsDto
+import com.wafflehq.homeserver.shared.model.ValveStatusDto
 import com.wafflehq.homeserver.shared.routine.TemperatureSource
 import java.time.Instant
 import kotlin.test.Test
@@ -106,6 +108,19 @@ class ValveServiceTest {
     }
 
     @Test
+    fun `calibration is started on the valve and refreshes the cached status`() = runTest {
+        repository.upsert(StoredValve(ADDRESS, "Bad"))
+        device.errors = listOf("not_calibrated")
+        val calibrated = service.calibrate(ADDRESS.lowercase())
+        assertEquals(1, device.calibrations)
+        assertEquals(emptySet(), calibrated.status?.issues)
+        assertEquals(ValveError.UNKNOWN_VALVE, assertFailsWith<ValveException> { service.calibrate("11:22:33:44:55:66") }.error)
+        device.rejectMethod = "TRV.Calibrate"
+        assertFailsWith<ValveException> { service.calibrate(ADDRESS) }
+        assertEquals("REJECTED", service.get(ADDRESS).lastError)
+    }
+
+    @Test
     fun `failures are remembered as last error`() = runTest {
         repository.upsert(StoredValve(ADDRESS, "Bad"))
         radio.connectFailures = 2
@@ -160,5 +175,18 @@ class ValveServiceTest {
         radio.available = false
         service.pollAll()
         assertEquals(emptyList(), device.calls)
+    }
+
+    @Test
+    fun `every status read is handed to the history sink`() = runTest {
+        val samples = mutableListOf<Pair<String, Double?>>()
+        val recording = ValveService(
+            radio, ShellyValveClient(radio, ValveClientTiming(pollIntervalMs = 1)), repository, settings, bus, time,
+            ValveSampleSink { address, _, status, _ -> samples += address to status.currentCelsius },
+        )
+        recording.add(ADDRESS, "Bad")
+        recording.refresh(ADDRESS)
+        assertEquals(listOf<Pair<String, Double?>>(ADDRESS to 20.5, ADDRESS to 20.5), samples)
+        ValveSampleSink.None.record(ADDRESS, "Bad", ValveStatusDto(), time.now())
     }
 }

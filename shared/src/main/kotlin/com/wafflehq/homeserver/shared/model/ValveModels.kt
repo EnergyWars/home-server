@@ -1,6 +1,7 @@
 package com.wafflehq.homeserver.shared.model
 
 import kotlinx.serialization.Serializable
+import kotlin.math.abs
 
 @Serializable
 enum class ValveIssue { NOT_CALIBRATED, NOT_MOUNTED, BATTERY_LOW, EXTERNAL_TEMPERATURE_MISSING }
@@ -12,7 +13,41 @@ data class ValveStatusDto(
     val valvePercent: Int? = null,
     val boostActive: Boolean = false,
     val issues: Set<ValveIssue> = emptySet(),
-)
+    val minValvePercent: Int? = null,
+    val thermostatEnabled: Boolean = true,
+) {
+    val mode: HeatingMode
+        get() = when {
+            !thermostatEnabled -> HeatingMode.MANUAL
+            (minValvePercent ?: 0) > 0 || isFrostTarget -> HeatingMode.STAGE
+            else -> HeatingMode.TEMPERATURE
+        }
+
+    val stage: HeatingStage? get() = if (mode == HeatingMode.STAGE) HeatingStage.of(minValvePercent ?: 0) else null
+
+    private val isFrostTarget: Boolean get() = targetCelsius?.let { it <= ValveLimits.MIN_CELSIUS } == true
+}
+
+enum class HeatingMode { TEMPERATURE, STAGE, MANUAL }
+
+enum class HeatingStage(val level: Int, val valvePercent: Int) {
+    ZERO(0, 0),
+    ONE(1, 15),
+    TWO(2, 25),
+    THREE(3, 35),
+    FOUR(4, 50),
+    FIVE(5, 99);
+
+    fun isReachedBy(position: Int): Boolean =
+        if (this == ZERO) position <= valvePercent else position >= valvePercent
+
+    companion object {
+        fun ofLevel(level: Int): HeatingStage? = entries.firstOrNull { it.level == level }
+
+        fun of(valvePercent: Int): HeatingStage =
+            if (valvePercent <= 0) ZERO else entries.filter { it != ZERO }.minBy { abs(it.valvePercent - valvePercent) }
+    }
+}
 
 @Serializable
 data class ValveDto(
@@ -23,6 +58,8 @@ data class ValveDto(
     val batteryPercent: Int? = null,
     val lastUpdated: String? = null,
     val lastError: String? = null,
+    val lockedBy: List<String> = emptyList(),
+    val externalSensor: String? = null,
 )
 
 @Serializable
@@ -44,6 +81,9 @@ data class ValveTargetRequest(val celsius: Double)
 
 @Serializable
 data class ValveBoostRequest(val durationSeconds: Int = ValveLimits.DEFAULT_BOOST_SECONDS)
+
+@Serializable
+data class ValveStageRequest(val stage: Int)
 
 @Serializable
 data class ValvePositionRequest(val percent: Int)

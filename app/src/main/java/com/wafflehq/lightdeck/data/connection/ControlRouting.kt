@@ -25,33 +25,33 @@ enum class ControlRoute { SERVER, DIRECT }
 
 class RouteState(
     private val clock: () -> Long = System::currentTimeMillis,
-    private val serverRetryMillis: Long = SERVER_RETRY_MILLIS,
+    private val directRetryMillis: Long = DIRECT_RETRY_MILLIS,
 ) {
     private val active = MutableStateFlow<ControlRoute?>(null)
     val route: StateFlow<ControlRoute?> = active.asStateFlow()
 
     @Volatile
-    private var serverBlockedUntil = Long.MIN_VALUE
+    private var directBlockedUntil = Long.MIN_VALUE
 
     fun order(server: Boolean, direct: Boolean): List<ControlRoute> = when {
-        server && direct && clock() < serverBlockedUntil -> listOf(ControlRoute.DIRECT, ControlRoute.SERVER)
-        server && direct -> listOf(ControlRoute.SERVER, ControlRoute.DIRECT)
+        server && direct && clock() < directBlockedUntil -> listOf(ControlRoute.SERVER, ControlRoute.DIRECT)
+        server && direct -> listOf(ControlRoute.DIRECT, ControlRoute.SERVER)
         server -> listOf(ControlRoute.SERVER)
         direct -> listOf(ControlRoute.DIRECT)
         else -> emptyList()
     }
 
     fun succeeded(route: ControlRoute) {
-        if (route == ControlRoute.SERVER) serverBlockedUntil = Long.MIN_VALUE
+        if (route == ControlRoute.DIRECT) directBlockedUntil = Long.MIN_VALUE
         active.value = route
     }
 
     fun skipped(route: ControlRoute) {
-        if (route == ControlRoute.SERVER) serverBlockedUntil = clock() + serverRetryMillis
+        if (route == ControlRoute.DIRECT) directBlockedUntil = clock() + directRetryMillis
     }
 
     fun reset() {
-        serverBlockedUntil = Long.MIN_VALUE
+        directBlockedUntil = Long.MIN_VALUE
         active.value = null
     }
 
@@ -72,14 +72,14 @@ class RouteState(
     }
 
     companion object {
-        const val SERVER_RETRY_MILLIS = 60_000L
+        const val DIRECT_RETRY_MILLIS = 60_000L
     }
 }
 
 fun Throwable.allowsFallback(): Boolean = when (this) {
-    is ServerException -> code !in setOf(ErrorCodes.BAD_REQUEST, ErrorCodes.VALIDATION, ErrorCodes.NOT_FOUND)
+    is ServerException -> code !in setOf(ErrorCodes.BAD_REQUEST, ErrorCodes.VALIDATION, ErrorCodes.NOT_FOUND, ErrorCodes.HEATING_LOCKED)
     is HueException.Unreachable, is HueException.CertificateMismatch, is HueException.Unauthorized,
     is HueException.NotConfigured -> true
-    is ValveException -> error != ValveError.REJECTED && error != ValveError.PROTOCOL
+    is ValveException -> error !in setOf(ValveError.REJECTED, ValveError.PROTOCOL, ValveError.LOCKED)
     else -> false
 }

@@ -1,4 +1,5 @@
-SERVER_HOST ?= simon@192.168.2.191
+-include deploy.local.mk
+SERVER_HOST ?= pi@raspberrypi.local
 SERVER_PORT ?= 8080
 REMOTE_DIR  ?= /tmp/home-server-deploy
 DIST_TAR    := server/build/distributions/home-server-1.0.0.tar

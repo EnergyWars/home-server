@@ -1,5 +1,7 @@
 package com.wafflehq.homeserver.core.valve
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import java.util.UUID
 
 enum class ValveError {
@@ -12,6 +14,7 @@ enum class ValveError {
     PROTOCOL,
     REJECTED,
     UNKNOWN_VALVE,
+    LOCKED,
 }
 
 class ValveException(val error: ValveError, val detail: String? = null, cause: Throwable? = null) :
@@ -23,6 +26,7 @@ class BleAdvertisement(
     val rssi: Int?,
     val manufacturerIds: Set<Int>,
     val serviceData: Map<String, ByteArray>,
+    val manufacturerData: Map<Int, ByteArray> = emptyMap(),
 )
 
 fun interface GattConnector {
@@ -37,6 +41,8 @@ interface BleRadio : GattConnector {
     suspend fun pair(address: String)
 
     suspend fun remove(address: String)
+
+    fun advertisements(): Flow<BleAdvertisement> = emptyFlow()
 
     fun close() {}
 }

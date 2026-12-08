@@ -55,7 +55,7 @@ class RoutineEditorViewModel @Inject constructor(
     val editor: StateFlow<EditorState> = state.asStateFlow()
 
     val references: StateFlow<RoutineReferences> = repository.data
-        .map { RoutineReferences(it.snapshot, it.valves) }
+        .map { RoutineReferences(it.snapshot, it.valves, it.sensors) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, RoutineReferences(null, null))
 
     val aiConfigured: StateFlow<Boolean> = gateway.isConfigured.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -67,7 +67,7 @@ class RoutineEditorViewModel @Inject constructor(
 
     init {
         launchCall {
-            if (repository.data.value.status == null) repository.tryRefreshAll()
+            if (repository.data.value.status == null) repository.tryRefreshAll() else repository.refreshSensors()
             routineId?.let { id -> state.update { it.copy(routine = api.routine(id), loaded = true) } }
         }
     }
@@ -119,7 +119,7 @@ class RoutineEditorViewModel @Inject constructor(
         aiState.value = AiState(running = true)
         viewModelScope.launch {
             val data = repository.data.value
-            when (val result = generator.generate(description, data.snapshot, data.valves)) {
+            when (val result = generator.generate(description, data.snapshot, data.valves, data.sensors)) {
                 is GeminiResult.Success -> {
                     state.update { it.copy(routine = result.value.copy(id = it.routine.id), issues = RoutineValidator.validate(result.value)) }
                     aiState.value = AiState()

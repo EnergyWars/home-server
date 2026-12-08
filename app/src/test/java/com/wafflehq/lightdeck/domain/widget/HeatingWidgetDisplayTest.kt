@@ -1,5 +1,7 @@
 package com.wafflehq.lightdeck.domain.widget
 
+import com.wafflehq.homeserver.shared.model.HeatingStage
+import com.wafflehq.homeserver.shared.model.HeatingMode
 import com.wafflehq.homeserver.core.valve.ValveError
 import com.wafflehq.lightdeck.domain.trv.TrvTemperature
 import org.junit.Assert.assertEquals
@@ -41,7 +43,8 @@ class HeatingWidgetDisplayTest {
         val warmest = HeatingWidgetDisplay.of(true, confirmed.copy(targetCelsius = TrvTemperature.MAX_CELSIUS))
         val unknown = HeatingWidgetDisplay.of(true, confirmed.copy(targetCelsius = null))
 
-        assertFalse(coldest.canColder)
+        assertEquals(HeatingStage.ZERO, coldest.stage)
+        assertTrue(coldest.canColder)
         assertFalse(warmest.canWarmer)
         assertFalse(unknown.canColder)
         assertFalse(unknown.canWarmer)
@@ -82,5 +85,26 @@ class HeatingWidgetDisplayTest {
             assertEquals(status, display.status)
             assertNull(display.targetCelsius)
         }
+    }
+
+    @Test
+    fun `stage mode shows the stage and allows both buttons`() {
+        val display = HeatingWidgetDisplay.of(true, confirmed.copy(targetCelsius = 4.0, minValvePercent = 50, batteryPercent = 30))
+
+        assertEquals(HeatingMode.STAGE, display.mode)
+        assertEquals(HeatingStage.FOUR, display.stage)
+        assertEquals(30, display.batteryPercent)
+        assertTrue(display.canColder)
+        assertTrue(display.canWarmer)
+    }
+
+    @Test
+    fun `a pending temperature and manual mode are recognised`() {
+        val leaving = HeatingWidgetDisplay.of(true, confirmed.copy(minValvePercent = 50, pendingTarget = 21.0))
+        assertEquals(HeatingMode.TEMPERATURE, leaving.mode)
+        assertNull(leaving.stage)
+
+        val manual = HeatingWidgetDisplay.of(true, confirmed.copy(thermostatEnabled = false))
+        assertEquals(HeatingMode.MANUAL, manual.mode)
     }
 }

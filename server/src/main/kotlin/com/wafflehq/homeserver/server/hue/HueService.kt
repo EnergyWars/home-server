@@ -24,6 +24,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -59,6 +63,9 @@ class HueService(
     private var cachedVersion = -1L
     private var cachedSnapshot = HomeSnapshotDto()
     private var fetchedAt: String? = null
+    private val changeSignal = MutableStateFlow(0L)
+
+    val snapshots: Flow<HomeSnapshotDto> = changeSignal.map { snapshot() }
 
     @Volatile private var api: HueBridgeApi? = null
     @Volatile private var bridge: StoredBridge? = null
@@ -93,6 +100,7 @@ class HueService(
             resources.clear()
             version++
         }
+        changeSignal.update { it + 1 }
         val active = api ?: return
         loop = scope?.launch { connectionLoop(active) }
     }
@@ -148,6 +156,7 @@ class HueService(
             fetchedAt = time.now().toString()
             version++
         }
+        changeSignal.update { it + 1 }
         if (!connected) {
             connected = true
             lastError = null
@@ -177,6 +186,7 @@ class HueService(
             version++
             if (changes.kind == "update") changes.resources else emptyList()
         }
+        changeSignal.update { it + 1 }
         if (updates.isEmpty()) return
         val current = snapshot()
         val now = time.now()

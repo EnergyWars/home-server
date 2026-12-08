@@ -8,6 +8,10 @@ import com.wafflehq.lightdeck.data.connection.ControlRoute
 import com.wafflehq.lightdeck.data.connection.ServerConnectionStore
 import com.wafflehq.lightdeck.data.settings.SettingsRepository
 import com.wafflehq.lightdeck.data.trv.DirectThermostatControl
+import com.wafflehq.lightdeck.data.trv.GuardedThermostatControl
+import com.wafflehq.lightdeck.data.trv.HeatingLockCache
+import com.wafflehq.lightdeck.data.trv.HeatingLocks
+import com.wafflehq.lightdeck.data.trv.SyncedHeatingLocks
 import com.wafflehq.lightdeck.data.trv.RoutedThermostatControl
 import com.wafflehq.lightdeck.data.trv.ServerThermostatControl
 import com.wafflehq.lightdeck.data.trv.ThermostatClient
@@ -41,6 +45,11 @@ object TrvModule {
 
     @Provides
     @Singleton
+    fun provideHeatingLocks(@ApplicationContext context: Context, api: HomeServerApi, radio: TrvRadio): HeatingLocks =
+        SyncedHeatingLocks(api, HeatingLockCache(context), radio)
+
+    @Provides
+    @Singleton
     fun provideThermostatDirectory(
         local: TrvSettingsRepository,
         api: HomeServerApi,
@@ -56,8 +65,10 @@ object TrvModule {
         api: HomeServerApi,
         directory: ThermostatDirectory,
         listener: TrvStatusListener,
+        memory: TrvSettingsRepository,
+        locks: HeatingLocks,
     ): ThermostatClient {
-        val direct = DirectThermostatControl(ShellyValveClient(radio))
+        val direct = GuardedThermostatControl(DirectThermostatControl(ShellyValveClient(radio)), locks)
         return ThermostatClient(
             RoutedThermostatControl(
                 routes = mapOf(
@@ -68,6 +79,7 @@ object TrvModule {
             ),
             listener,
             direct,
+            memory,
         )
     }
 
@@ -97,7 +109,8 @@ object TrvModule {
         store: HeatingWidgetStore,
         host: HeatingWidgetHost,
         scheduler: HeatingWorkScheduler,
-    ): HeatingWidgetController = HeatingWidgetController(directory, store, host, scheduler)
+        memory: TrvSettingsRepository,
+    ): HeatingWidgetController = HeatingWidgetController(directory, store, host, scheduler, memory)
 
     @Provides
     fun provideHeatingWidgetTask(
@@ -105,7 +118,8 @@ object TrvModule {
         client: ThermostatClient,
         store: HeatingWidgetStore,
         host: HeatingWidgetHost,
-    ): HeatingWidgetTask = HeatingWidgetTask(directory, client, store, host)
+        locks: HeatingLocks,
+    ): HeatingWidgetTask = HeatingWidgetTask(directory, client, store, host, locks)
 
     @Provides
     @Singleton

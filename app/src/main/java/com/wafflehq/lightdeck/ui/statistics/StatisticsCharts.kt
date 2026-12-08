@@ -103,6 +103,7 @@ fun BarChart(
     startLabel: String,
     endLabel: String,
     modifier: Modifier = Modifier,
+    maxValue: Long? = null,
 ) {
     val bar = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.surfaceVariant
@@ -113,11 +114,11 @@ fun BarChart(
                 .height(96.dp)
                 .semantics { contentDescription = description },
         ) {
-            val max = (values.maxOrNull() ?: 0L).coerceAtLeast(1L).toFloat()
+            val max = (maxValue ?: values.maxOrNull() ?: 0L).coerceAtLeast(1L).toFloat()
             val slot = size.width / values.size.coerceAtLeast(1)
             val gap = slot * 0.2f
             values.forEachIndexed { index, value ->
-                val barHeight = value / max * size.height
+                val barHeight = value.coerceAtMost(max.toLong()) / max * size.height
                 drawRect(track, Offset(index * slot + gap / 2, size.height - 2.dp.toPx()), Size(slot - gap, 2.dp.toPx()))
                 if (barHeight > 0f) drawRect(bar, Offset(index * slot + gap / 2, size.height - barHeight), Size(slot - gap, barHeight))
             }

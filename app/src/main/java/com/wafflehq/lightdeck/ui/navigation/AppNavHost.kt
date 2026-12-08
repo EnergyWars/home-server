@@ -1,7 +1,12 @@
 package com.wafflehq.lightdeck.ui.navigation
 
+import com.wafflehq.lightdeck.ui.blesensors.BleSensorsRoute
+import com.wafflehq.lightdeck.ui.locks.HeatingLocksRoute
+import com.wafflehq.lightdeck.ui.locks.HeatingLockEditorRoute
+import com.wafflehq.lightdeck.ui.locks.HeatingLockEditorViewModel
 import com.wafflehq.lightdeck.ui.components.Shell
 import com.wafflehq.lightdeck.ui.events.EventsRoute
+import com.wafflehq.lightdeck.ui.history.ServerHistoryRoute
 import com.wafflehq.lightdeck.ui.lights.LightsRoute
 import com.wafflehq.lightdeck.ui.routines.RoutineEditorRoute
 import com.wafflehq.lightdeck.ui.routines.RoutineEditorViewModel
@@ -58,6 +63,10 @@ object Routes {
     const val ROUTINES = "routines"
     const val ROUTINE_EDITOR = "routine_editor/{${RoutineEditorViewModel.ARG_ID}}"
     const val EVENTS = "events"
+    const val BLE_SENSORS = "ble_sensors"
+    const val HEATING_LOCKS = "heating_locks"
+    const val HEATING_LOCK_EDITOR = "heating_lock/{${HeatingLockEditorViewModel.ARG_ID}}"
+    const val HISTORY = "history"
     const val GROUP = "group/{${GroupViewModel.GROUP_ID_ARG}}"
     const val SETUP = "setup"
     const val SETTINGS = "settings"
@@ -75,6 +84,8 @@ object Routes {
     fun group(groupId: String): String = "group/${Uri.encode(groupId)}"
 
     fun routineEditor(id: String): String = "routine_editor/${Uri.encode(id)}"
+
+    fun heatingLockEditor(id: String): String = "heating_lock/${Uri.encode(id)}"
 
     fun colorCategory(categoryKey: String): String =
         "settings_color_category/${Uri.encode(categoryKey)}"
@@ -178,6 +189,21 @@ fun AppNavHost() {
                             RoutineEditorRoute(onBack = { navController.popBackStack() })
                         }
                         composable(Routes.EVENTS) { EventsRoute(shell) }
+                        composable(Routes.BLE_SENSORS) { BleSensorsRoute(shell) }
+                        composable(Routes.HEATING_LOCKS) {
+                            HeatingLocksRoute(
+                                shell = shell,
+                                onOpen = { navController.navigate(Routes.heatingLockEditor(it)) },
+                                onCreate = { navController.navigate(Routes.heatingLockEditor(HeatingLockEditorViewModel.NEW_ID)) },
+                            )
+                        }
+                        composable(
+                            route = Routes.HEATING_LOCK_EDITOR,
+                            arguments = listOf(navArgument(HeatingLockEditorViewModel.ARG_ID) { type = NavType.StringType }),
+                        ) {
+                            HeatingLockEditorRoute(onBack = { navController.popBackStack() })
+                        }
+                        composable(Routes.HISTORY) { ServerHistoryRoute(shell) }
                         composable(Routes.STATISTICS) {
                             StatisticsRoute(
                                 onOpenMenu = openMenu,

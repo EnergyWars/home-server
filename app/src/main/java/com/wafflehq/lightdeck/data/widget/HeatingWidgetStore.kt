@@ -1,5 +1,6 @@
 package com.wafflehq.lightdeck.data.widget
 
+import androidx.datastore.preferences.core.intPreferencesKey
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
 import com.wafflehq.homeserver.core.valve.ValveError
 import android.content.Context
@@ -32,6 +33,9 @@ class HeatingWidgetStore(private val dataStore: DataStore<Preferences>) {
             prefs.setOrRemove(CurrentKey, status.currentCelsius)
             prefs.setOrRemove(TargetKey, status.targetCelsius)
             prefs[BoostKey] = status.boostActive
+            val minimum = status.minValvePercent
+            if (minimum == null) prefs.remove(MinValveKey) else prefs[MinValveKey] = minimum
+            prefs[ThermostatEnabledKey] = status.thermostatEnabled
             prefs[UpdatedAtKey] = now
             prefs.remove(FailureKey)
         }
@@ -39,6 +43,10 @@ class HeatingWidgetStore(private val dataStore: DataStore<Preferences>) {
 
     suspend fun recordFailure(error: ValveError) {
         dataStore.edit { it[FailureKey] = error.name }
+    }
+
+    suspend fun recordBattery(percent: Int) {
+        dataStore.edit { it[BatteryKey] = percent }
     }
 
     suspend fun requestTarget(celsius: Double): Long = request { it[PendingTargetKey] = celsius }
@@ -77,6 +85,9 @@ class HeatingWidgetStore(private val dataStore: DataStore<Preferences>) {
         pendingTarget = this[PendingTargetKey],
         pendingBoost = this[PendingBoostKey],
         revision = this[RevisionKey] ?: 0L,
+        minValvePercent = this[MinValveKey],
+        thermostatEnabled = this[ThermostatEnabledKey] ?: true,
+        batteryPercent = this[BatteryKey],
     )
 
     private fun MutablePreferences.setOrRemove(key: Preferences.Key<Double>, value: Double?) {
@@ -92,5 +103,8 @@ class HeatingWidgetStore(private val dataStore: DataStore<Preferences>) {
         val PendingTargetKey = doublePreferencesKey("pending_target")
         val PendingBoostKey = booleanPreferencesKey("pending_boost")
         val RevisionKey = longPreferencesKey("revision")
+        val MinValveKey = intPreferencesKey("min_valve")
+        val ThermostatEnabledKey = booleanPreferencesKey("thermostat_enabled")
+        val BatteryKey = intPreferencesKey("battery")
     }
 }

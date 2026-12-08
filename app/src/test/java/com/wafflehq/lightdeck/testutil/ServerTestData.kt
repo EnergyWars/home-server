@@ -1,12 +1,24 @@
 package com.wafflehq.lightdeck.testutil
 
+import com.wafflehq.homeserver.shared.model.Brightness
+import com.wafflehq.homeserver.shared.model.HeatingLockDto
+import com.wafflehq.homeserver.shared.model.SensorCandidateDto
+import com.wafflehq.homeserver.shared.model.SensorDto
+import com.wafflehq.homeserver.shared.model.SensorHistoryDto
+import com.wafflehq.homeserver.shared.model.SensorHistoryReportDto
+import com.wafflehq.homeserver.shared.model.SensorKind
+import com.wafflehq.homeserver.shared.model.SensorReadingDto
+import com.wafflehq.homeserver.shared.routine.ContactCondition
 import com.wafflehq.homeserver.shared.model.BridgeStatusDto
 import com.wafflehq.homeserver.shared.model.ButtonDto
 import com.wafflehq.homeserver.shared.model.EventDto
 import com.wafflehq.homeserver.shared.model.EventSource
 import com.wafflehq.homeserver.shared.model.GroupDto
 import com.wafflehq.homeserver.shared.model.GroupKind
+import com.wafflehq.homeserver.shared.model.HistoryResolution
 import com.wafflehq.homeserver.shared.model.HomeSnapshotDto
+import com.wafflehq.homeserver.shared.model.LightHistoryDto
+import com.wafflehq.homeserver.shared.model.LightHistoryReportDto
 import com.wafflehq.homeserver.shared.model.LightCapabilities
 import com.wafflehq.homeserver.shared.model.LightCommandDto
 import com.wafflehq.homeserver.shared.model.LightDto
@@ -17,6 +29,8 @@ import com.wafflehq.homeserver.shared.model.ServerSettingsDto
 import com.wafflehq.homeserver.shared.model.ServerStatusDto
 import com.wafflehq.homeserver.shared.model.ValveCandidateDto
 import com.wafflehq.homeserver.shared.model.ValveDto
+import com.wafflehq.homeserver.shared.model.ValveHistoryDto
+import com.wafflehq.homeserver.shared.model.ValveHistoryReportDto
 import com.wafflehq.homeserver.shared.model.ValveIssue
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
 import com.wafflehq.homeserver.shared.model.XyColor
@@ -78,6 +92,27 @@ object ServerTestData {
         temperatureOffset = -0.5, batteryPercent = 15, lastUpdated = "2026-12-05T10:00:00Z",
     )
 
+    const val CONTACT_ADDRESS = "C0:00:00:00:00:01"
+    const val CLIMATE_ADDRESS = "C0:00:00:00:00:02"
+
+    val contactSensor = SensorDto(
+        address = CONTACT_ADDRESS, name = "Window", kind = SensorKind.CONTACT,
+        reading = SensorReadingDto(contactOpen = true, motion = false, brightness = Brightness.BRIGHT, batteryPercent = 90),
+        lastSeen = "2026-12-05T10:15:00Z", contactChangedAt = "2026-12-05T10:00:00Z", stale = false,
+    )
+
+    val climateSensor = SensorDto(
+        address = CLIMATE_ADDRESS, name = "Living climate", kind = SensorKind.CLIMATE,
+        reading = SensorReadingDto(temperature = 21.4, humidity = 55, lux = 12.0, batteryPercent = 5, batteryLow = true),
+        stale = true,
+    )
+
+    val sensorCandidate = SensorCandidateDto("C0:00:00:00:00:03", SensorKind.CONTACT, rssi = -50, reading = SensorReadingDto())
+
+    val heatingLock = HeatingLockDto(
+        id = "lock-1", name = "Window open", conditions = listOf(ContactCondition(CONTACT_ADDRESS, true)),
+    )
+
     val candidate = ValveCandidateDto("AA:BB:CC:DD:EE:02", "SBTR-EU", -60, likelyValve = true)
 
     val status = ServerStatusDto(
@@ -103,5 +138,40 @@ object ServerTestData {
         EventDto(1, "2026-12-05T10:15:30Z", EventSource.HUE, "motion", "motion-1", "Hall sensor", "true"),
         EventDto(2, "2026-12-05T10:15:31Z", EventSource.ROUTINE, "routine_run", "r1", "Hall light", message = "ok"),
         EventDto(3, "2026-12-05T10:16:00Z", EventSource.SYSTEM, "custom_type"),
+    )
+
+    private const val HOUR_MILLIS = 3_600_000L
+
+    val lightHistory = LightHistoryReportDto(
+        from = 0,
+        to = 3 * HOUR_MILLIS,
+        resolution = HistoryResolution.HOUR,
+        bucketStarts = listOf(0, HOUR_MILLIS, 2 * HOUR_MILLIS),
+        lights = listOf(
+            LightHistoryDto("l1", "Desk lamp", 90 * 60_000L, 2, listOf(HOUR_MILLIS, 30 * 60_000L, 0)),
+            LightHistoryDto("l2", "Hall light", 0, 0, listOf(0, 0, 0)),
+        ),
+    )
+
+    val sensorHistory = SensorHistoryReportDto(
+        from = 0,
+        to = 3 * HOUR_MILLIS,
+        resolution = HistoryResolution.HOUR,
+        bucketStarts = listOf(0, HOUR_MILLIS, 2 * HOUR_MILLIS),
+        sensors = listOf(
+            SensorHistoryDto(CONTACT_ADDRESS, "Window", SensorKind.CONTACT, listOf(null, null, null), listOf(null, null, null), listOf(60_000L, 0, 120_000L), 3),
+            SensorHistoryDto(CLIMATE_ADDRESS, "Living climate", SensorKind.CLIMATE, listOf(20.0, null, 22.0), listOf(null, null, null), listOf(0, 0, 0), 0),
+        ),
+    )
+
+    val valveHistory = ValveHistoryReportDto(
+        from = 0,
+        to = 3 * HOUR_MILLIS,
+        resolution = HistoryResolution.HOUR,
+        bucketStarts = listOf(0, HOUR_MILLIS, 2 * HOUR_MILLIS),
+        valves = listOf(
+            ValveHistoryDto("AA:BB:CC:DD:EE:FF", "Bathroom", 42.5, 80, 12, listOf(20.0, null, 65.0)),
+            ValveHistoryDto("11:22:33:44:55:66", "Office", null, null, 0, listOf(null, null, null)),
+        ),
     )
 }

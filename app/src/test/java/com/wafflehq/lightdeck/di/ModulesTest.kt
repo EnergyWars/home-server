@@ -66,11 +66,12 @@ class ModulesTest {
             settings, api, AppModule.provideSettingsRepository(context), AppModule.provideServerConnectionStore(context),
             CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
         )
-        val client = TrvModule.provideThermostatClient(radio, api, directory, TrvModule.provideTrvStatusListener(store, host))
+        val locks = TrvModule.provideHeatingLocks(context, api, radio)
+        val client = TrvModule.provideThermostatClient(radio, api, directory, TrvModule.provideTrvStatusListener(store, host), settings, locks)
 
         assertNotNull(TrvModule.provideTrvRadio(context))
-        assertNotNull(TrvModule.provideHeatingWidgetController(directory, store, host, scheduler))
-        assertNotNull(TrvModule.provideHeatingWidgetTask(directory, client, store, host))
+        assertNotNull(TrvModule.provideHeatingWidgetController(directory, store, host, scheduler, settings))
+        assertNotNull(TrvModule.provideHeatingWidgetTask(directory, client, store, host, locks))
     }
 
     @Test

@@ -132,7 +132,14 @@ class AndroidTrvRadio(private val context: Context) : TrvRadio {
         rssi = rssi,
         hasShellyManufacturerData = scanRecord?.getManufacturerSpecificData(SHELLY_MANUFACTURER_ID) != null,
         bthomeData = scanRecord?.getServiceData(BTHOME_SERVICE),
+        serviceData = scanRecord?.serviceData.orEmpty().entries.associate { (uuid, bytes) -> uuid.toString() to bytes },
+        manufacturerData = manufacturerData(),
     )
+
+    private fun ScanResult.manufacturerData(): Map<Int, ByteArray> {
+        val data = scanRecord?.manufacturerSpecificData ?: return emptyMap()
+        return (0 until data.size()).associate { data.keyAt(it) to data.valueAt(it) }
+    }
 
     private companion object {
         const val SHELLY_MANUFACTURER_ID = 0x0BA9

@@ -214,7 +214,7 @@ class HomeScreenTest {
         val viewModel = HomeViewModel(home, presetRepository(), SettingsRepository(FakePreferencesDataStore()))
         val opened = mutableListOf<String>()
         val radio = FakeTrvRadio()
-        val heatingViewModel = ThermostatHarness(radio).let { HeatingViewModel(radio, it.client, it.settings, it.directory, it.api) }
+        val heatingViewModel = ThermostatHarness(radio).let { HeatingViewModel(radio, it.client, it.settings, it.directory, it.api, it.locks) }
 
         rule.setThemedContent {
             HomeRoute({}, {}, {}, { opened += it }, { opened += "setup" }, viewModel, heatingViewModel)

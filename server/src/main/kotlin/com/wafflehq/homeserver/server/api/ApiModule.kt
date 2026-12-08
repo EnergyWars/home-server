@@ -2,6 +2,8 @@ package com.wafflehq.homeserver.server.api
 
 import com.wafflehq.homeserver.server.ServerComponents
 import com.wafflehq.homeserver.server.config.ApiTokenStore
+import com.wafflehq.homeserver.server.sensor.UnknownSensorException
+import com.wafflehq.homeserver.server.valve.HeatingLockedException
 import com.wafflehq.homeserver.core.hue.HueException
 import com.wafflehq.homeserver.core.valve.ValveError
 import com.wafflehq.homeserver.core.valve.ValveException
@@ -52,6 +54,7 @@ fun Application.homeServerModule(components: ServerComponents) {
         exception<Throwable> { call, cause ->
             val (status, error) = errorFor(cause)
             if (status == HttpStatusCode.InternalServerError) log.error("Unhandled API error", cause)
+            if (cause is ValveException) log.warn("Valve request failed: {} {}", cause.error, cause.message)
             call.respond(status, error)
         }
     }
@@ -70,6 +73,9 @@ fun Application.homeServerModule(components: ServerComponents) {
             valveRoutes(components)
             routineRoutes(components)
             eventRoutes(components)
+            historyRoutes(components)
+            sensorRoutes(components)
+            heatingLockRoutes(components)
         }
     }
 }
@@ -82,6 +88,9 @@ internal fun errorFor(cause: Throwable): Pair<HttpStatusCode, ErrorDto> = when (
         HttpStatusCode.BadRequest to ErrorDto(ErrorCodes.BAD_REQUEST, cause.message ?: "bad request")
     is HueException -> hueError(cause)
     is ValveException -> valveError(cause)
+    is HeatingLockedException ->
+        HttpStatusCode.Conflict to ErrorDto(ErrorCodes.HEATING_LOCKED, cause.message.orEmpty(), cause.locks)
+    is UnknownSensorException -> HttpStatusCode.NotFound to ErrorDto(ErrorCodes.NOT_FOUND, cause.message.orEmpty())
     else -> HttpStatusCode.InternalServerError to ErrorDto(ErrorCodes.INTERNAL, "internal error")
 }
 
@@ -103,6 +112,7 @@ private fun valveError(cause: ValveException): Pair<HttpStatusCode, ErrorDto> = 
         HttpStatusCode.ServiceUnavailable to ErrorDto(ErrorCodes.BLUETOOTH_UNAVAILABLE, cause.message.orEmpty())
     ValveError.UNKNOWN_VALVE -> HttpStatusCode.NotFound to ErrorDto(ErrorCodes.NOT_FOUND, cause.message.orEmpty())
     ValveError.UNREACHABLE -> HttpStatusCode.BadGateway to ErrorDto(ErrorCodes.VALVE_UNREACHABLE, cause.message.orEmpty())
+    ValveError.LOCKED -> HttpStatusCode.Conflict to ErrorDto(ErrorCodes.HEATING_LOCKED, cause.message.orEmpty())
     ValveError.PAIRING_FAILED, ValveError.NOT_PAIRED, ValveError.PROTOCOL, ValveError.REJECTED ->
         HttpStatusCode.BadGateway to ErrorDto(ErrorCodes.VALVE_ERROR, "${cause.error}: ${cause.message}")
 }

@@ -321,7 +321,7 @@
     <string name="connection_mode_auto">Automatic</string>
     <string name="connection_mode_server">Server only</string>
     <string name="connection_mode_direct">Direct only</string>
-    <string name="connection_mode_auto_sub">Uses the home server when it is reachable and falls back to the Hue Bridge and the thermostat directly from the phone.</string>
+    <string name="connection_mode_auto_sub">Talks to the Hue Bridge and thermostat directly from the phone and falls back to the home server when that fails.</string>
     <string name="connection_mode_server_sub">Everything runs through the home server. Without the server nothing can be controlled.</string>
     <string name="connection_mode_direct_sub">The phone talks to the Hue Bridge over the network and to the thermostat via Bluetooth. Routines and events need the server.</string>
     <string name="connection_route_server">Currently connected via the home server.</string>
@@ -330,4 +330,20 @@
     <string name="settings_bridge_direct_title">Hue Bridge (direct)</string>
     <string name="settings_server_bridge_title">Hue Bridge on the server</string>
     <string name="settings_row_gemini_title">AI assistant</string>
+    <string name="nav_history">History</string>
+    <string name="history_lights_title">Light time per lamp</string>
+    <string name="history_lights_empty">The server has not recorded any light history yet.</string>
+    <string name="history_total">Total: %1$s</string>
+    <string name="history_switch_ons">Switched on %1$d×</string>
+    <string name="history_usage_hourly">Light time per hour</string>
+    <string name="history_usage_daily">Light time per day</string>
+    <string name="history_valves_title">Valve opening</string>
+    <string name="history_valves_hint">Time-weighted average opening per hour or day, as logged by the server.</string>
+    <string name="history_valves_empty">The server has not logged any valve readings yet.</string>
+    <string name="history_valve_summary">Ø %1$d %% · max %2$d %% · %3$d readings</string>
+    <string name="history_valve_no_data">No readings in this period.</string>
+    <string name="action_valve_stage">Set heating level</string>
+    <string name="desc_action_valve_stage">%1$s to heating level %2$d</string>
+    <string name="field_stage">Heating level</string>
+    <string name="field_stage_option">Level %1$d</string>
 </resources>

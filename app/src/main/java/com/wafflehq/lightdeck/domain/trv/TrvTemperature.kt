@@ -8,6 +8,7 @@ object TrvTemperature {
     const val MIN_CELSIUS = ValveLimits.MIN_CELSIUS
     const val MAX_CELSIUS = ValveLimits.MAX_CELSIUS
     const val STEP_CELSIUS = ValveLimits.STEP_CELSIUS
+    const val DEFAULT_CELSIUS = 20.0
 
     private const val TOLERANCE = 1e-6
 

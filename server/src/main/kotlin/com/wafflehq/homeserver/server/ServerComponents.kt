@@ -1,7 +1,11 @@
 package com.wafflehq.homeserver.server
 
 import com.wafflehq.homeserver.server.events.EventBus
+import com.wafflehq.homeserver.server.heating.HeatingLockService
+import com.wafflehq.homeserver.server.sensor.ExternalTemperatureFeeder
+import com.wafflehq.homeserver.server.sensor.SensorService
 import com.wafflehq.homeserver.server.events.EventRecorder
+import com.wafflehq.homeserver.server.history.HistoryService
 import com.wafflehq.homeserver.server.hue.HueService
 import com.wafflehq.homeserver.server.persistence.EventRepository
 import com.wafflehq.homeserver.server.persistence.RoutineRepository
@@ -25,4 +29,8 @@ class ServerComponents(
     val valves: ValveService,
     val engine: RoutineEngine,
     val sun: SunSchedule,
+    val history: HistoryService,
+    val sensors: SensorService,
+    val heatingLocks: HeatingLockService,
+    val temperatureFeeder: ExternalTemperatureFeeder,
 )

@@ -1,5 +1,6 @@
 package com.wafflehq.lightdeck.ui.widget
 
+import com.wafflehq.homeserver.shared.model.HeatingMode
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
@@ -91,6 +92,7 @@ private fun lookOf(display: HeatingWidgetDisplay): HeatingLook {
         display.status == HeatingWidgetStatus.UNREACHABLE ||
             display.status == HeatingWidgetStatus.BLUETOOTH_OFF ||
             display.status == HeatingWidgetStatus.ERROR -> HeatingLook(colors.errorContainer, colors.onErrorContainer)
+        display.status == HeatingWidgetStatus.LOCKED -> HeatingLook(colors.secondaryContainer, colors.onSecondaryContainer)
         else -> HeatingLook(colors.surfaceVariant, colors.onSurfaceVariant)
     }
 }
@@ -112,12 +114,32 @@ private fun message(context: Context, status: HeatingWidgetStatus): String = con
         HeatingWidgetStatus.ERROR -> R.string.widget_heating_error
         HeatingWidgetStatus.SENDING -> R.string.widget_heating_sending
         HeatingWidgetStatus.READY -> R.string.widget_heating_label
+        HeatingWidgetStatus.LOCKED -> R.string.widget_heating_locked
     },
 )
 
+private fun title(context: Context, display: HeatingWidgetDisplay): String {
+    val label = context.getString(R.string.widget_heating_label)
+    if (!display.showsValues) return label
+    val mode = context.getString(
+        when (display.mode) {
+            HeatingMode.TEMPERATURE -> R.string.widget_heating_mode_temperature
+            HeatingMode.STAGE -> R.string.widget_heating_mode_stage
+            HeatingMode.MANUAL -> R.string.widget_heating_mode_manual
+        },
+    )
+    return context.getString(R.string.summary_separator, label, mode)
+}
+
+private fun headline(context: Context, display: HeatingWidgetDisplay): String = when (display.mode) {
+    HeatingMode.TEMPERATURE -> temperature(context, display.targetCelsius)
+    HeatingMode.STAGE -> context.getString(R.string.widget_heating_stage, display.stage?.level ?: 0)
+    HeatingMode.MANUAL -> context.getString(R.string.widget_heating_mode_manual)
+}
+
 private fun detail(context: Context, display: HeatingWidgetDisplay): String {
     val room = context.getString(R.string.widget_heating_room, temperature(context, display.currentCelsius))
-    val freshness = if (display.status == HeatingWidgetStatus.SENDING) {
+    val freshness = if (display.status in setOf(HeatingWidgetStatus.SENDING, HeatingWidgetStatus.LOCKED)) {
         message(context, display.status)
     } else {
         context.getString(
@@ -132,8 +154,8 @@ private fun detail(context: Context, display: HeatingWidgetDisplay): String {
 private fun HeatingWidgetContent(display: HeatingWidgetDisplay, context: Context) {
     val look = lookOf(display)
     val tap: Action = if (display.opensApp) actionStartActivity<MainActivity>() else actionRunCallback<HeatingRefreshAction>()
-    val title = context.getString(R.string.widget_heating_label)
-    val headline = if (display.showsValues) temperature(context, display.targetCelsius) else message(context, display.status)
+    val title = title(context, display)
+    val headline = if (display.showsValues) headline(context, display) else message(context, display.status)
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -148,7 +170,7 @@ private fun HeatingWidgetContent(display: HeatingWidgetDisplay, context: Context
                 .semantics { contentDescription = "$title: $headline" }
                 .clickable(tap),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_thermostat),
                     contentDescription = null,
@@ -160,7 +182,15 @@ private fun HeatingWidgetContent(display: HeatingWidgetDisplay, context: Context
                     text = title,
                     maxLines = 1,
                     style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = look.foreground),
+                    modifier = GlanceModifier.defaultWeight(),
                 )
+                display.batteryPercent?.let {
+                    Text(
+                        text = context.getString(R.string.widget_heating_battery, it),
+                        maxLines = 1,
+                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, color = look.foreground),
+                    )
+                }
             }
             Text(
                 text = headline,

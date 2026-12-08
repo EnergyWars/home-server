@@ -3,6 +3,7 @@ package com.wafflehq.lightdeck.data.trv
 import com.wafflehq.homeserver.core.valve.ValveError
 import com.wafflehq.homeserver.core.valve.ValveException
 import com.wafflehq.homeserver.shared.model.ErrorCodes
+import com.wafflehq.homeserver.shared.model.HeatingStage
 import com.wafflehq.homeserver.shared.model.ValveDto
 import com.wafflehq.lightdeck.data.api.ServerException
 import com.wafflehq.lightdeck.data.connection.ConnectionMode
@@ -51,8 +52,10 @@ class ThermostatRoutingTest {
         assertEquals(0.0, harness.client.readCalibration(TRV_ADDRESS).offsetCelsius, 0.0)
         assertEquals(1.5, harness.client.setTemperatureOffset(TRV_ADDRESS, 1.5).offsetCelsius, 0.0)
         assertEquals(21.0, harness.client.readStatus(TRV_ADDRESS).currentCelsius)
-        assertTrue(harness.api.calls.none { it.startsWith("setValveTarget") })
-        assertEquals(6, listener.events.size)
+        harness.client.calibrateValve(TRV_ADDRESS)
+        assertTrue("TRV.Calibrate" in radio.thermostat.methods)
+        assertTrue(harness.api.calls.none { it.startsWith("setValveTarget") || it.startsWith("calibrateValve") })
+        assertEquals(7, listener.events.size)
     }
 
     @Test
@@ -64,35 +67,83 @@ class ThermostatRoutingTest {
         harness.client.startBoost(valve, 600)
         harness.client.stopBoost(valve)
         harness.client.readStatus(valve)
+        harness.client.calibrateValve(valve)
         harness.api.valveList = listOf(ServerTestData.valve.copy(temperatureOffset = 0.5))
         assertEquals(0.5, harness.client.readCalibration(valve).offsetCelsius, 0.0)
         assertEquals(-1.0, harness.client.setTemperatureOffset(valve, -1.0).offsetCelsius, 0.0)
 
-        assertTrue(harness.api.calls.containsAll(listOf("setValveTarget($valve,21.5)", "startBoost($valve,600)", "stopBoost($valve)", "refreshValve($valve)", "readOffset($valve)", "setOffset($valve,-1.0)")))
+        assertTrue(harness.api.calls.containsAll(listOf("setValveTarget($valve,21.5)", "startBoost($valve,600)", "stopBoost($valve)", "refreshValve($valve)", "readOffset($valve)", "setOffset($valve,-1.0)", "calibrateValve($valve)")))
         assertEquals(-1.0, harness.directory.current().first { it.device.address == valve }.serverValve?.temperatureOffset)
     }
 
     @Test
-    fun `a thermostat known to both falls back to bluetooth when the server is offline`() = runTest {
+    fun `a thermostat known to both is controlled over bluetooth first`() = runTest {
         val harness = harness()
         harness.settings.save(TrvDevice(valve, "Bedroom"))
         harness.directory.refresh()
         assertEquals(setOf(ControlRoute.SERVER, ControlRoute.DIRECT), harness.directory.routesFor(valve))
 
-        harness.api.failures["setValveTarget"] = ServerException(ServerException.NETWORK)
         assertEquals(23.0, harness.client.setTarget(valve, 23.0).targetCelsius)
+
         assertEquals(23.0, radio.thermostat.target, 0.0)
+        assertTrue(harness.api.calls.none { it.startsWith("setValveTarget") })
     }
 
     @Test
-    fun `server rejections are reported without falling back`() = runTest {
+    fun `without bluetooth reach the server takes over`() = runTest {
         val harness = harness()
         harness.settings.save(TrvDevice(valve, "Bedroom"))
         harness.directory.refresh()
+        radio.connectError = ValveException(ValveError.UNREACHABLE)
+
+        assertEquals(23.0, harness.client.setTarget(valve, 23.0).targetCelsius)
+
+        assertTrue("setValveTarget($valve,23.0)" in harness.api.calls)
+    }
+
+    @Test
+    fun `server rejections are reported`() = runTest {
+        val harness = harness()
+        harness.settings.save(TrvDevice(valve, "Bedroom"))
+        harness.directory.refresh()
+        radio.connectError = ValveException(ValveError.UNREACHABLE)
         harness.api.failures["setValveTarget"] = ServerException(ErrorCodes.VALIDATION)
 
         assertEquals(ValveError.REJECTED, failure { harness.client.setTarget(valve, 23.0) }.error)
         assertEquals(listOf("failure:REJECTED"), listener.events)
+    }
+
+    @Test
+    fun `the temperature before a stage is remembered`() = runTest {
+        val harness = ThermostatHarness(radio, listener)
+        harness.settings.save(TrvDevice(TRV_ADDRESS, "Bath"))
+        assertEquals(20.0, harness.client.comfortTarget(TRV_ADDRESS), 0.0)
+
+        harness.client.setTarget(TRV_ADDRESS, 22.0)
+        val staged = harness.client.setStage(TRV_ADDRESS, HeatingStage.TWO)
+
+        assertEquals(HeatingStage.TWO, staged.stage)
+        assertEquals(22.0, harness.client.comfortTarget(TRV_ADDRESS), 0.0)
+    }
+
+    @Test
+    fun `server stages are set through the server`() = runTest {
+        val harness = harness()
+        harness.directory.refresh()
+
+        harness.client.setStage(valve, HeatingStage.FIVE)
+
+        assertTrue("setValveStage($valve,5)" in harness.api.calls)
+    }
+
+    @Test
+    fun `reported battery levels are remembered and announced`() = runTest {
+        val harness = ThermostatHarness(radio, listener)
+
+        harness.client.reportBattery(TRV_ADDRESS, 33)
+
+        assertEquals(33, harness.client.lastBattery(TRV_ADDRESS))
+        assertEquals(listOf("battery:33"), listener.events)
     }
 
     @Test

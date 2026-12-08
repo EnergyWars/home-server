@@ -2,7 +2,16 @@ package com.wafflehq.lightdeck.data.api
 
 import com.wafflehq.lightdeck.data.connection.ServerConnection
 import com.wafflehq.homeserver.shared.ApiRoutes
+import com.wafflehq.homeserver.shared.model.AddSensorRequest
 import com.wafflehq.homeserver.shared.model.AddValveRequest
+import com.wafflehq.homeserver.shared.model.ExternalSensorRequest
+import com.wafflehq.homeserver.shared.model.HeatingLockDto
+import com.wafflehq.homeserver.shared.model.HeatingLockStatusDto
+import com.wafflehq.homeserver.shared.model.RenameSensorRequest
+import com.wafflehq.homeserver.shared.model.SensorCandidateDto
+import com.wafflehq.homeserver.shared.model.SensorDto
+import com.wafflehq.homeserver.shared.model.SensorHistoryReportDto
+import com.wafflehq.homeserver.shared.model.SensorKind
 import com.wafflehq.homeserver.shared.model.BridgeAppKeyRequest
 import com.wafflehq.homeserver.shared.model.BridgePairRequest
 import com.wafflehq.homeserver.shared.model.BridgeStatusDto
@@ -10,7 +19,9 @@ import com.wafflehq.homeserver.shared.model.DiscoveredBridgeDto
 import com.wafflehq.homeserver.shared.model.ErrorDto
 import com.wafflehq.homeserver.shared.model.EventPageDto
 import com.wafflehq.homeserver.shared.model.EventSource
+import com.wafflehq.homeserver.shared.model.HistoryResolution
 import com.wafflehq.homeserver.shared.model.HomeSnapshotDto
+import com.wafflehq.homeserver.shared.model.LightHistoryReportDto
 import com.wafflehq.homeserver.shared.model.LightCommandDto
 import com.wafflehq.homeserver.shared.model.MotionSensorSettingsDto
 import com.wafflehq.homeserver.shared.model.RenameValveRequest
@@ -19,7 +30,9 @@ import com.wafflehq.homeserver.shared.model.ServerStatusDto
 import com.wafflehq.homeserver.shared.model.ValveBoostRequest
 import com.wafflehq.homeserver.shared.model.ValveCandidateDto
 import com.wafflehq.homeserver.shared.model.ValveDto
+import com.wafflehq.homeserver.shared.model.ValveHistoryReportDto
 import com.wafflehq.homeserver.shared.model.ValveOffsetRequest
+import com.wafflehq.homeserver.shared.model.ValveStageRequest
 import com.wafflehq.homeserver.shared.model.ValveTargetRequest
 import com.wafflehq.homeserver.shared.routine.RoutineDto
 import com.wafflehq.homeserver.shared.routine.RoutineIssue
@@ -83,6 +96,9 @@ class HttpHomeServerApi(
     override suspend fun setValveTarget(address: String, celsius: Double) = send(
         "PUT", ApiRoutes.valveTarget(address), body(ValveTargetRequest.serializer(), ValveTargetRequest(celsius)), ValveDto.serializer(),
     )
+    override suspend fun setValveStage(address: String, stage: Int) = send(
+        "PUT", ApiRoutes.valveStage(address), body(ValveStageRequest.serializer(), ValveStageRequest(stage)), ValveDto.serializer(),
+    )
     override suspend fun startBoost(address: String, seconds: Int) = send(
         "POST", ApiRoutes.valveBoost(address), body(ValveBoostRequest.serializer(), ValveBoostRequest(seconds)), ValveDto.serializer(),
     )
@@ -91,6 +107,31 @@ class HttpHomeServerApi(
     override suspend fun setOffset(address: String, offset: Double) = send(
         "PUT", ApiRoutes.valveOffset(address), body(ValveOffsetRequest.serializer(), ValveOffsetRequest(offset)), ValveDto.serializer(),
     )
+    override suspend fun calibrateValve(address: String) = send("POST", ApiRoutes.valveCalibrate(address), EMPTY, ValveDto.serializer())
+
+    override suspend fun sensors() = get(ApiRoutes.SENSORS, ListSerializer(SensorDto.serializer()))
+    override suspend fun scanSensors() = send("POST", ApiRoutes.SENSOR_SCAN, EMPTY, ListSerializer(SensorCandidateDto.serializer()))
+    override suspend fun addSensor(address: String, name: String, kind: SensorKind) = send(
+        "POST", ApiRoutes.SENSORS, body(AddSensorRequest.serializer(), AddSensorRequest(address, name, kind)), SensorDto.serializer(),
+    )
+    override suspend fun renameSensor(address: String, name: String) =
+        send("PATCH", ApiRoutes.sensor(address), body(RenameSensorRequest.serializer(), RenameSensorRequest(name)), SensorDto.serializer())
+    override suspend fun removeSensor(address: String) = sendUnit("DELETE", ApiRoutes.sensor(address), null)
+    override suspend fun setExternalSensor(valveAddress: String, sensorAddress: String?) = send(
+        "PUT", ApiRoutes.valveExternalSensor(valveAddress),
+        body(ExternalSensorRequest.serializer(), ExternalSensorRequest(sensorAddress)), ValveDto.serializer(),
+    )
+
+    override suspend fun heatingLocks() = get(ApiRoutes.HEATING_LOCKS, ListSerializer(HeatingLockDto.serializer()))
+    override suspend fun heatingLockStatus() = get(ApiRoutes.HEATING_LOCK_STATUS, HeatingLockStatusDto.serializer())
+    override suspend fun createHeatingLock(lock: HeatingLockDto) =
+        send("POST", ApiRoutes.HEATING_LOCKS, body(HeatingLockDto.serializer(), lock), HeatingLockDto.serializer())
+    override suspend fun updateHeatingLock(lock: HeatingLockDto) =
+        send("PUT", ApiRoutes.heatingLock(lock.id), body(HeatingLockDto.serializer(), lock), HeatingLockDto.serializer())
+    override suspend fun deleteHeatingLock(id: String) = sendUnit("DELETE", ApiRoutes.heatingLock(id), null)
+
+    override suspend fun sensorHistory(from: Long, to: Long, resolution: HistoryResolution) =
+        get(historyPath(ApiRoutes.HISTORY_SENSORS, from, to, resolution), SensorHistoryReportDto.serializer())
 
     override suspend fun routines() = get(ApiRoutes.ROUTINES, ListSerializer(RoutineDto.serializer()))
     override suspend fun routine(id: String) = get(ApiRoutes.routine(id), RoutineDto.serializer())
@@ -112,6 +153,15 @@ class HttpHomeServerApi(
         }.joinToString("&")
         return get("${ApiRoutes.EVENTS}?$query", EventPageDto.serializer())
     }
+
+    override suspend fun lightHistory(from: Long, to: Long, resolution: HistoryResolution) =
+        get(historyPath(ApiRoutes.HISTORY_LIGHTS, from, to, resolution), LightHistoryReportDto.serializer())
+
+    override suspend fun valveHistory(from: Long, to: Long, resolution: HistoryResolution) =
+        get(historyPath(ApiRoutes.HISTORY_VALVES, from, to, resolution), ValveHistoryReportDto.serializer())
+
+    private fun historyPath(route: String, from: Long, to: Long, resolution: HistoryResolution) =
+        "$route?from=$from&to=$to&resolution=${resolution.name.lowercase()}"
 
     private suspend fun <T> get(path: String, serializer: KSerializer<T>): T = send("GET", path, null, serializer)
 

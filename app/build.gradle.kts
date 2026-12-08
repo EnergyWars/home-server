@@ -162,6 +162,7 @@ dependencies {
     implementation(project(":lib:navigation"))
     implementation(project(":lib:settings"))
     implementation(project(":lib:gemini"))
+    implementation(project(":lib:quickpicker"))
     implementation(project(":shared"))
     implementation(project(":core"))
 

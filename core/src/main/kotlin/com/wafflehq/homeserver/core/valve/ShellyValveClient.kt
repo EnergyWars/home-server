@@ -1,5 +1,6 @@
 package com.wafflehq.homeserver.core.valve
 
+import com.wafflehq.homeserver.shared.model.HeatingStage
 import com.wafflehq.homeserver.shared.model.ValveIssue
 import com.wafflehq.homeserver.shared.model.ValveLimits
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -24,6 +26,7 @@ data class ValveClientTiming(
     val sessionTimeoutMs: Long = 45_000,
     val reconnectDelayMs: Long = 600,
     val pollIntervalMs: Long = 200,
+    val calibrationSettleMs: Long = 10_000,
 )
 
 class ShellyValveClient(
@@ -35,7 +38,13 @@ class ShellyValveClient(
     suspend fun readStatus(address: String): ValveStatusDto = statusSession(address) {}
 
     suspend fun setTarget(address: String, celsius: Double): ValveStatusDto = statusSession(address) {
+        it.configure { put("enable", true); put(MIN_POSITION_KEY, 0) }
         it.call("TRV.SetTarget", params { put("target_C", ValveLimits.clampTarget(celsius)) })
+    }
+
+    suspend fun setStage(address: String, stage: HeatingStage): ValveStatusDto = statusSession(address) {
+        it.configure { put("enable", true); put(MIN_POSITION_KEY, stage.valvePercent) }
+        it.call("TRV.SetTarget", params { put("target_C", ValveLimits.MIN_CELSIUS) })
     }
 
     suspend fun startBoost(address: String, durationSeconds: Int): ValveStatusDto = statusSession(address) {
@@ -47,12 +56,18 @@ class ShellyValveClient(
     }
 
     suspend fun setPosition(address: String, percent: Int): ValveStatusDto = statusSession(address) {
-        it.call("TRV.SetConfig", params { putJsonObject("config") { put("enable", false) } })
+        it.configure { put("enable", false); put(MIN_POSITION_KEY, 0) }
         it.call("TRV.SetPosition", params { put("pos", ValveLimits.clampPosition(percent)) })
     }
 
+    suspend fun calibrate(address: String): ValveStatusDto = mutex.withLock {
+        bounded(address, repeatable = false) { it.call("TRV.Calibrate", params {}) != null }
+        delay(timing.calibrationSettleMs)
+        bounded(address, repeatable = true) { it.status() }
+    }
+
     suspend fun resumeThermostat(address: String): ValveStatusDto = statusSession(address) {
-        it.call("TRV.SetConfig", params { putJsonObject("config") { put("enable", true) } })
+        it.configure { put("enable", true) }
     }
 
     suspend fun setChildLock(address: String, locked: Boolean): ValveStatusDto = statusSession(address) {
@@ -60,6 +75,15 @@ class ShellyValveClient(
             "Sys.SetConfig",
             buildJsonObject { putJsonObject("config") { putJsonObject("ui") { put("lock", locked) } } },
         )
+    }
+
+    suspend fun readChildLock(address: String): Boolean = session(address) {
+        val ui = it.call("Sys.GetConfig", buildJsonObject {})?.get("ui") as? JsonObject
+        ui?.primitive("lock")?.booleanOrNull ?: false
+    }
+
+    suspend fun setExternalTemperature(address: String, celsius: Double?): ValveStatusDto = statusSession(address) {
+        it.call("TRV.SetExternalTemperature", params { celsius?.let { value -> put("t_C", value) } })
     }
 
     suspend fun readCalibration(address: String): ValveCalibration = session(address) { it.calibration() }
@@ -72,33 +96,56 @@ class ShellyValveClient(
         it.calibration()
     }
 
-    private suspend fun statusSession(address: String, command: suspend (ShellyRpcChannel) -> Unit): ValveStatusDto =
-        session(address) {
-            command(it)
-            it.status()
-        }
-
-    private suspend fun <T : Any> session(address: String, command: suspend (ShellyRpcChannel) -> T): T =
-        mutex.withLock {
-            withTimeoutOrNull(timing.sessionTimeoutMs) {
-                val link = connect(address)
-                try {
-                    command(ShellyRpcChannel(link, timing.pollIntervalMs))
-                } finally {
-                    link.close()
-                }
-            } ?: throw ValveException(ValveError.UNREACHABLE, "session timeout")
-        }
-
-    private suspend fun connect(address: String): GattLink = try {
-        radio.connect(address)
-    } catch (error: ValveException) {
-        if (error.error != ValveError.UNREACHABLE) throw error
-        delay(timing.reconnectDelayMs)
-        radio.connect(address)
+    private suspend fun statusSession(
+        address: String,
+        command: suspend (ShellyRpcChannel) -> Unit,
+    ): ValveStatusDto = session(address) {
+        command(it)
+        it.status()
     }
 
-    private suspend fun ShellyRpcChannel.status(): ValveStatusDto = parseStatus(call("TRV.GetStatus", params {}))
+    private suspend fun <T : Any> session(address: String, command: suspend (ShellyRpcChannel) -> T): T =
+        mutex.withLock { bounded(address, repeatable = true, command) }
+
+    private suspend fun <T : Any> bounded(
+        address: String,
+        repeatable: Boolean,
+        command: suspend (ShellyRpcChannel) -> T,
+    ): T = withTimeoutOrNull(timing.sessionTimeoutMs) { retrying(address, repeatable, command) }
+        ?: throw ValveException(ValveError.UNREACHABLE, "session timeout")
+
+    private suspend fun <T> retrying(address: String, repeatable: Boolean, command: suspend (ShellyRpcChannel) -> T): T {
+        var connected = false
+        val attempt: suspend () -> T = {
+            val link = radio.connect(address)
+            connected = true
+            try {
+                command(ShellyRpcChannel(link, timing.pollIntervalMs))
+            } finally {
+                link.close()
+            }
+        }
+        return try {
+            attempt()
+        } catch (error: ValveException) {
+            if (error.error != ValveError.UNREACHABLE || (connected && !repeatable)) throw error
+            delay(timing.reconnectDelayMs)
+            attempt()
+        }
+    }
+
+    private suspend fun ShellyRpcChannel.configure(config: JsonObjectBuilder.() -> Unit) {
+        call("TRV.SetConfig", params { putJsonObject("config", config) })
+    }
+
+    private suspend fun ShellyRpcChannel.status(): ValveStatusDto {
+        val status = parseStatus(call("TRV.GetStatus", params {}))
+        val config = call("TRV.GetConfig", params {})
+        return status.copy(
+            minValvePercent = config?.primitive(MIN_POSITION_KEY)?.intOrNull,
+            thermostatEnabled = config?.primitive("enable")?.booleanOrNull ?: true,
+        )
+    }
 
     private suspend fun ShellyRpcChannel.calibration(): ValveCalibration {
         val offset = (call("Temperature.GetConfig", params {})?.get("offset_C") as? JsonPrimitive)?.doubleOrNull
@@ -136,5 +183,6 @@ class ShellyValveClient(
 
     private companion object {
         const val COMPONENT_ID = 0
+        const val MIN_POSITION_KEY = "min_valve_position"
     }
 }

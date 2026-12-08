@@ -73,13 +73,13 @@ class SettingsRepository(private val database: Database) {
     }
 }
 
-data class StoredValve(val address: String, val name: String)
+data class StoredValve(val address: String, val name: String, val externalSensor: String? = null)
 
 class ValveRepository(private val database: Database, private val time: TimeSource) {
 
     suspend fun all(): List<StoredValve> = database.query { conn ->
-        conn.select("SELECT address, name FROM valves ORDER BY name COLLATE NOCASE") {
-            StoredValve(it.getString("address"), it.getString("name"))
+        conn.select("SELECT address, name, external_sensor FROM valves ORDER BY name COLLATE NOCASE") {
+            StoredValve(it.getString("address"), it.getString("name"), it.stringOrNull("external_sensor"))
         }
     }
 
@@ -93,6 +93,10 @@ class ValveRepository(private val database: Database, private val time: TimeSour
             valve.name,
             time.now().toString(),
         )
+    }
+
+    suspend fun setExternalSensor(address: String, sensor: String?) = database.query { conn ->
+        conn.update("UPDATE valves SET external_sensor = ? WHERE address = ?", sensor, address)
     }
 
     suspend fun delete(address: String): Boolean = database.query { conn ->

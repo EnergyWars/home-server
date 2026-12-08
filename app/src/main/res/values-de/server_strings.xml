@@ -321,7 +321,7 @@
     <string name="connection_mode_auto">Automatisch</string>
     <string name="connection_mode_server">Nur Server</string>
     <string name="connection_mode_direct">Nur direkt</string>
-    <string name="connection_mode_auto_sub">Nutzt den Home-Server, wenn er erreichbar ist, und weicht sonst direkt vom Handy auf die Hue Bridge und das Thermostat aus.</string>
+    <string name="connection_mode_auto_sub">Spricht Hue Bridge und Thermostat direkt vom Handy an und weicht auf den Home-Server aus, wenn das nicht klappt.</string>
     <string name="connection_mode_server_sub">Alles läuft über den Home-Server. Ohne Server lässt sich nichts steuern.</string>
     <string name="connection_mode_direct_sub">Das Handy spricht die Hue Bridge über das Netzwerk und das Thermostat per Bluetooth direkt an. Routinen und Ereignisse brauchen den Server.</string>
     <string name="connection_route_server">Aktuell über den Home-Server verbunden.</string>
@@ -330,4 +330,20 @@
     <string name="settings_bridge_direct_title">Hue Bridge (direkt)</string>
     <string name="settings_server_bridge_title">Hue Bridge am Server</string>
     <string name="settings_row_gemini_title">KI-Assistent</string>
+    <string name="nav_history">Verlauf</string>
+    <string name="history_lights_title">Leuchtdauer je Lampe</string>
+    <string name="history_lights_empty">Der Server hat noch keinen Lichtverlauf aufgezeichnet.</string>
+    <string name="history_total">Gesamt: %1$s</string>
+    <string name="history_switch_ons">%1$d× eingeschaltet</string>
+    <string name="history_usage_hourly">Leuchtdauer pro Stunde</string>
+    <string name="history_usage_daily">Leuchtdauer pro Tag</string>
+    <string name="history_valves_title">Ventilöffnung</string>
+    <string name="history_valves_hint">Zeitgewichtete mittlere Öffnung pro Stunde bzw. Tag, vom Server protokolliert.</string>
+    <string name="history_valves_empty">Der Server hat noch keine Ventilwerte protokolliert.</string>
+    <string name="history_valve_summary">Ø %1$d %% · max. %2$d %% · %3$d Messwerte</string>
+    <string name="history_valve_no_data">Keine Messwerte in diesem Zeitraum.</string>
+    <string name="action_valve_stage">Heizstufe setzen</string>
+    <string name="desc_action_valve_stage">%1$s auf Heizstufe %2$d</string>
+    <string name="field_stage">Heizstufe</string>
+    <string name="field_stage_option">Stufe %1$d</string>
 </resources>

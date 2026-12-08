@@ -73,4 +73,24 @@
     <string name="heating_route_server">Gesteuert über den Home-Server</string>
     <string name="heating_route_phone">Direkt per Bluetooth gesteuert</string>
     <string name="heating_route_both">Gesteuert über den Home-Server, Bluetooth als Ausweichweg</string>
+    <string name="heating_valve_calibration_open">Ventil kalibrieren</string>
+    <string name="heating_valve_calibration_title">Ventil kalibrieren?</string>
+    <string name="heating_valve_calibration_message">Das Thermostat fährt den Ventilmotor einmal über den ganzen Weg, um die Endpunkte zu finden. Das dauert bis zu einer halben Minute, und der Motor ist dabei zu hören. Das Thermostat muss am Heizkörper montiert und der hintere Deckel geschlossen sein.</string>
+    <string name="heating_valve_calibration_start">Kalibrierung starten</string>
+    <string name="heating_valve_calibration_started">Kalibrierung ausgeführt. Meldet das Thermostat weiterhin „nicht kalibriert“, prüfe die Montage und versuche es erneut.</string>
+    <string name="heating_battery_unknown">Batterie: –</string>
+    <string name="heating_chip_battery">%1$s · %2$d %%</string>
+    <string name="heating_mode_temperature">Temperatur-Modus</string>
+    <string name="heating_mode_stage">Heizstufen-Modus</string>
+    <string name="heating_mode_manual">Manueller Modus</string>
+    <string name="heating_mode_boost">Boost aktiv</string>
+    <string name="heating_stage">Heizstufe</string>
+    <string name="heating_stages">Heizstufen</string>
+    <string name="heating_manual_position">Ventil fest eingestellt</string>
+    <string name="heating_percent">%1$d %%</string>
+    <string name="widget_heating_battery">Akku %1$d %%</string>
+    <string name="widget_heating_mode_temperature">Temperatur</string>
+    <string name="widget_heating_mode_stage">Heizstufe</string>
+    <string name="widget_heating_mode_manual">Manuell</string>
+    <string name="widget_heating_stage">Stufe %1$d</string>
 </resources>

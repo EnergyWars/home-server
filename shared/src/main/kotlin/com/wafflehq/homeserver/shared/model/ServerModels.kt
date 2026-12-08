@@ -3,7 +3,7 @@ package com.wafflehq.homeserver.shared.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class EventSource { HUE, VALVE, ROUTINE, SYSTEM }
+enum class EventSource { HUE, VALVE, ROUTINE, SYSTEM, SENSOR }
 
 @Serializable
 data class EventDto(
@@ -32,6 +32,7 @@ data class ServerStatusDto(
     val locationConfigured: Boolean,
     val sunrise: String? = null,
     val sunset: String? = null,
+    val sensorCount: Int = 0,
 )
 
 @Serializable
@@ -68,5 +69,6 @@ object ErrorCodes {
     const val BLUETOOTH_UNAVAILABLE = "bluetooth_unavailable"
     const val VALVE_UNREACHABLE = "valve_unreachable"
     const val VALVE_ERROR = "valve_error"
+    const val HEATING_LOCKED = "heating_locked"
     const val INTERNAL = "internal"
 }

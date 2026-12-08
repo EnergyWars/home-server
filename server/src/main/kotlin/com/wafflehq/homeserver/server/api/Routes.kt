@@ -1,8 +1,14 @@
 package com.wafflehq.homeserver.server.api
 
 import com.wafflehq.homeserver.server.ServerComponents
+import com.wafflehq.homeserver.server.history.HistoryQuery
 import com.wafflehq.homeserver.shared.ApiRoutes
+import com.wafflehq.homeserver.shared.heating.HeatingLockValidator
+import com.wafflehq.homeserver.shared.model.AddSensorRequest
 import com.wafflehq.homeserver.shared.model.AddValveRequest
+import com.wafflehq.homeserver.shared.model.ExternalSensorRequest
+import com.wafflehq.homeserver.shared.model.HeatingLockDto
+import com.wafflehq.homeserver.shared.model.RenameSensorRequest
 import com.wafflehq.homeserver.shared.model.BridgeAppKeyRequest
 import com.wafflehq.homeserver.shared.model.BridgePairRequest
 import com.wafflehq.homeserver.shared.model.EventDto
@@ -17,6 +23,7 @@ import com.wafflehq.homeserver.shared.model.ValveBoostRequest
 import com.wafflehq.homeserver.shared.model.ValveLockRequest
 import com.wafflehq.homeserver.shared.model.ValveOffsetRequest
 import com.wafflehq.homeserver.shared.model.ValvePositionRequest
+import com.wafflehq.homeserver.shared.model.ValveStageRequest
 import com.wafflehq.homeserver.shared.model.ValveTargetRequest
 import com.wafflehq.homeserver.shared.routine.RoutineDto
 import com.wafflehq.homeserver.shared.routine.RoutineValidator
@@ -54,6 +61,7 @@ internal fun Route.statusRoutes(c: ServerComponents) {
                 locationConfigured = c.settings.serverSettings().let { it.latitude != null && it.longitude != null },
                 sunrise = sun?.sunrise?.let(TimeOfDay::format),
                 sunset = sun?.sunset?.let(TimeOfDay::format),
+                sensorCount = c.sensors.list().size,
             ),
         )
     }
@@ -138,7 +146,9 @@ internal fun Route.valveRoutes(c: ServerComponents) {
     post(ApiRoutes.VALVE_SCAN) { call.respond(c.valves.scan()) }
     post(ApiRoutes.VALVES) {
         val request = call.receive<AddValveRequest>()
-        call.respond(HttpStatusCode.Created, c.valves.add(request.address, request.name))
+        val added = c.valves.add(request.address, request.name)
+        c.heatingLocks.update()
+        call.respond(HttpStatusCode.Created, c.valves.get(added.address))
     }
     get("${ApiRoutes.VALVES}/{address}") { call.respond(c.valves.get(call.param("address"))) }
     patch("${ApiRoutes.VALVES}/{address}") {
@@ -152,6 +162,9 @@ internal fun Route.valveRoutes(c: ServerComponents) {
     put("${ApiRoutes.VALVES}/{address}/target") {
         call.respond(c.valves.setTarget(call.param("address"), call.receive<ValveTargetRequest>().celsius))
     }
+    put("${ApiRoutes.VALVES}/{address}/stage") {
+        call.respond(c.valves.setStage(call.param("address"), call.receive<ValveStageRequest>().stage))
+    }
     post("${ApiRoutes.VALVES}/{address}/boost") {
         call.respond(c.valves.startBoost(call.param("address"), call.receive<ValveBoostRequest>().durationSeconds))
     }
@@ -163,10 +176,57 @@ internal fun Route.valveRoutes(c: ServerComponents) {
     put("${ApiRoutes.VALVES}/{address}/lock") {
         call.respond(c.valves.setChildLock(call.param("address"), call.receive<ValveLockRequest>().locked))
     }
+    post("${ApiRoutes.VALVES}/{address}/calibrate") { call.respond(c.valves.calibrate(call.param("address"))) }
     get("${ApiRoutes.VALVES}/{address}/offset") { call.respond(c.valves.readOffset(call.param("address"))) }
+    put("${ApiRoutes.VALVES}/{address}/external-sensor") {
+        val request = call.receive<ExternalSensorRequest>()
+        call.respond(c.temperatureFeeder.assign(call.param("address"), request.sensorAddress))
+    }
     put("${ApiRoutes.VALVES}/{address}/offset") {
         call.respond(c.valves.setOffset(call.param("address"), call.receive<ValveOffsetRequest>().offsetCelsius))
     }
+}
+
+internal fun Route.sensorRoutes(c: ServerComponents) {
+    get(ApiRoutes.SENSORS) { call.respond(c.sensors.list()) }
+    post(ApiRoutes.SENSOR_SCAN) { call.respond(c.sensors.scan()) }
+    post(ApiRoutes.SENSORS) {
+        val request = call.receive<AddSensorRequest>()
+        call.respond(HttpStatusCode.Created, c.sensors.add(request.address, request.name, request.kind))
+    }
+    get("${ApiRoutes.SENSORS}/{address}") { call.respond(c.sensors.get(call.param("address"))) }
+    patch("${ApiRoutes.SENSORS}/{address}") {
+        call.respond(c.sensors.rename(call.param("address"), call.receive<RenameSensorRequest>().name))
+    }
+    delete("${ApiRoutes.SENSORS}/{address}") {
+        c.temperatureFeeder.removeSensor(call.param("address"))
+        c.heatingLocks.update()
+        call.respond(HttpStatusCode.NoContent)
+    }
+}
+
+internal fun Route.heatingLockRoutes(c: ServerComponents) {
+    get(ApiRoutes.HEATING_LOCKS) { call.respond(c.heatingLocks.all()) }
+    get(ApiRoutes.HEATING_LOCK_STATUS) { call.respond(c.heatingLocks.status()) }
+    post(ApiRoutes.HEATING_LOCKS) {
+        call.respond(HttpStatusCode.Created, c.heatingLocks.create(call.receive<HeatingLockDto>().validated()))
+    }
+    put("${ApiRoutes.HEATING_LOCKS}/{id}") {
+        val id = call.param("id")
+        val lock = call.receive<HeatingLockDto>().validated()
+        call.respond(c.heatingLocks.update(id, lock) ?: throw ApiNotFoundException("heating lock $id"))
+    }
+    delete("${ApiRoutes.HEATING_LOCKS}/{id}") {
+        val id = call.param("id")
+        if (!c.heatingLocks.delete(id)) throw ApiNotFoundException("heating lock $id")
+        call.respond(HttpStatusCode.NoContent)
+    }
+}
+
+private fun HeatingLockDto.validated(): HeatingLockDto {
+    val issues = HeatingLockValidator.validate(this)
+    if (issues.isNotEmpty()) throw ApiValidationException(issues.map { it.name })
+    return this
 }
 
 internal fun Route.routineRoutes(c: ServerComponents) {
@@ -223,6 +283,16 @@ internal fun Route.eventRoutes(c: ServerComponents) {
             send(ServerSentEvent(data = ApiJson.encodeToString(EventDto.serializer(), event), event = "event", id = event.id.toString()))
         }
     }
+}
+
+internal fun Route.historyRoutes(c: ServerComponents) {
+    get(ApiRoutes.HISTORY_LIGHTS) { call.respond(c.history.lightReport(call.historyQuery(c))) }
+    get(ApiRoutes.HISTORY_VALVES) { call.respond(c.history.valveReport(call.historyQuery(c))) }
+    get(ApiRoutes.HISTORY_SENSORS) { call.respond(c.history.sensorReport(call.historyQuery(c))) }
+}
+
+private fun RoutingCall.historyQuery(c: ServerComponents): HistoryQuery = request.queryParameters.let { query ->
+    HistoryQuery.parse(query["from"], query["to"], query["resolution"], c.time.now().toEpochMilli())
 }
 
 private const val DEFAULT_PAGE = 50

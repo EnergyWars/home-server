@@ -2,7 +2,7 @@ package com.wafflehq.lightdeck.domain.trv
 
 import com.wafflehq.homeserver.core.valve.ValveCandidates
 
-data class TrvCandidate(val address: String, val name: String?, val rssi: Int, val isThermostat: Boolean)
+data class TrvCandidate(val address: String, val name: String?, val rssi: Int?, val isThermostat: Boolean)
 
 object TrvCandidates {
     fun merge(current: List<TrvCandidate>, advertisement: TrvAdvertisement): List<TrvCandidate> {

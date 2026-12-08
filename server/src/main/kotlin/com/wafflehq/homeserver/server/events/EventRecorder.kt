@@ -54,17 +54,21 @@ class EventRecorder(
 
         fun toNewEvent(event: HomeEvent): NewEvent = when (event) {
             is HomeEvent.MotionChanged ->
-                NewEvent(EventSource.HUE, "motion", event.sensorId, event.name, event.motion.toString())
+                NewEvent(event.source, "motion", event.sensorId, event.name, event.motion.toString())
             is HomeEvent.LightLevelChanged ->
-                NewEvent(EventSource.HUE, "light_level", event.lightLevelId, event.name, event.lux.toString())
+                NewEvent(event.source, "light_level", event.lightLevelId, event.name, event.lux.toString())
             is HomeEvent.TemperatureChanged -> NewEvent(
-                if (event.source == TemperatureSource.VALVE) EventSource.VALVE else EventSource.HUE,
+                when (event.source) {
+                    TemperatureSource.VALVE -> EventSource.VALVE
+                    TemperatureSource.BLE_SENSOR -> EventSource.SENSOR
+                    TemperatureSource.HUE_SENSOR -> EventSource.HUE
+                },
                 "temperature",
                 event.sourceId,
                 event.name,
                 event.celsius.toString(),
             )
-            is HomeEvent.ButtonPressed -> NewEvent(EventSource.HUE, "button", event.buttonId, event.name, event.event)
+            is HomeEvent.ButtonPressed -> NewEvent(event.source, "button", event.buttonId, event.name, event.event)
             is HomeEvent.LightStateChanged -> NewEvent(
                 EventSource.HUE,
                 if (event.targetType == TargetType.GROUP) "group_state" else "light_state",
@@ -84,6 +88,14 @@ class EventRecorder(
                     "boost=${event.status.boostActive}",
                 ).joinToString(";"),
             )
+            is HomeEvent.ContactChanged ->
+                NewEvent(EventSource.SENSOR, "contact", event.sensorId, event.name, event.open.toString())
+            is HomeEvent.HumidityChanged ->
+                NewEvent(EventSource.SENSOR, "humidity", event.sensorId, event.name, event.percent.toString())
+            is HomeEvent.BrightnessChanged ->
+                NewEvent(EventSource.SENSOR, "brightness", event.sensorId, event.name, event.brightness.name.lowercase())
+            is HomeEvent.HeatingLockChanged ->
+                NewEvent(EventSource.SYSTEM, "heating_lock", event.lockId, event.name, event.active.toString())
             is HomeEvent.BridgeConnectionChanged ->
                 NewEvent(EventSource.SYSTEM, "bridge_connection", null, null, event.connected.toString(), event.detail)
             is HomeEvent.RoutineFinished -> NewEvent(

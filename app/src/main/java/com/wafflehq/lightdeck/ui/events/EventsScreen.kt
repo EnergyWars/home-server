@@ -99,6 +99,7 @@ fun sourceLabel(source: EventSource): Int = when (source) {
     EventSource.VALVE -> R.string.events_source_valve
     EventSource.ROUTINE -> R.string.events_source_routine
     EventSource.SYSTEM -> R.string.events_source_system
+    EventSource.SENSOR -> R.string.events_source_sensor
 }
 
 @Composable
@@ -107,10 +108,29 @@ private fun eventTitle(event: EventDto): String {
     return event.subjectName?.let { stringResource(R.string.events_title, type, it) } ?: type
 }
 
-private fun eventDetail(event: EventDto): String? = listOfNotNull(event.value, event.message).joinToString(" · ").ifEmpty { null }
+@Composable
+private fun eventDetail(event: EventDto): String? {
+    val value = event.value?.let { raw -> valueLabel(event.type, raw)?.let { stringResource(it) } ?: raw }
+    return listOfNotNull(value, event.message).joinToString(" · ").ifEmpty { null }
+}
+
+fun valueLabel(type: String, value: String): Int? = when (type to value) {
+    "contact" to "true" -> R.string.state_open
+    "contact" to "false" -> R.string.state_closed
+    "heating_lock" to "true" -> R.string.event_lock_active
+    "heating_lock" to "false" -> R.string.event_lock_released
+    "brightness" to "dark" -> R.string.brightness_dark
+    "brightness" to "twilight" -> R.string.brightness_twilight
+    "brightness" to "bright" -> R.string.brightness_bright
+    else -> null
+}
 
 fun typeLabel(type: String): Int? = when (type) {
     "motion" -> R.string.event_type_motion
+    "contact" -> R.string.event_type_contact
+    "humidity" -> R.string.event_type_humidity
+    "brightness" -> R.string.event_type_light_level
+    "heating_lock" -> R.string.event_type_heating_lock
     "light_level" -> R.string.event_type_light_level
     "temperature" -> R.string.event_type_temperature
     "button" -> R.string.event_type_button

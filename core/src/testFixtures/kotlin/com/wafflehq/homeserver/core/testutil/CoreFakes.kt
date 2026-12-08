@@ -19,6 +19,7 @@ import java.security.cert.X509Certificate
 import java.util.UUID
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -32,6 +33,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -77,11 +79,16 @@ class FakeValveDevice(
     var thermostatEnabled: Boolean = true,
     var childLock: Boolean = false,
     var errors: List<String> = emptyList(),
+    var minPosition: Int = 0,
 ) {
+    var externalTemperature: Double? = null
     val calls = mutableListOf<String>()
+    var calibrations = 0
     var rejectMethod: String? = null
     var garbageResponse = false
     var silent = false
+    var dropMethod: String? = null
+    var drops = 0
 
     private fun rpcError(id: Int): String = buildJsonObject {
         put("id", id)
@@ -113,8 +120,15 @@ class FakeValveDevice(
                 target = (params["target_C"] as JsonPrimitive).content.toDouble()
                 null
             }
+            "TRV.GetConfig" -> buildJsonObject {
+                put("id", 0)
+                put("enable", thermostatEnabled)
+                put("min_valve_position", minPosition)
+            }
             "TRV.SetConfig" -> {
-                thermostatEnabled = ((params["config"] as JsonObject)["enable"] as JsonPrimitive).content.toBoolean()
+                val config = params["config"] as JsonObject
+                (config["enable"] as JsonPrimitive?)?.let { thermostatEnabled = it.content.toBoolean() }
+                (config["min_valve_position"] as JsonPrimitive?)?.let { minPosition = it.content.toInt() }
                 buildJsonObject { put("restart_required", false) }
             }
             "TRV.SetPosition" -> {
@@ -122,10 +136,15 @@ class FakeValveDevice(
                 position = (params["pos"] as JsonPrimitive).content.toInt()
                 null
             }
+            "Sys.GetConfig" -> buildJsonObject { putJsonObject("ui") { put("lock", childLock) } }
             "Sys.SetConfig" -> {
                 val ui = (params["config"] as JsonObject)["ui"] as JsonObject
                 childLock = (ui["lock"] as JsonPrimitive).content.toBoolean()
                 buildJsonObject { put("restart_required", false) }
+            }
+            "TRV.SetExternalTemperature" -> {
+                externalTemperature = (params["t_C"] as JsonPrimitive?)?.content?.toDouble()
+                null
             }
             "TRV.SetBoost" -> {
                 boost = true
@@ -133,6 +152,11 @@ class FakeValveDevice(
             }
             "TRV.ClearBoost" -> {
                 boost = false
+                null
+            }
+            "TRV.Calibrate" -> {
+                calibrations++
+                errors = errors - "not_calibrated"
                 null
             }
             "Temperature.GetConfig" -> buildJsonObject { put("id", 0); put("offset_C", offset) }
@@ -158,6 +182,13 @@ class FakeGattLink(private val device: FakeValveDevice, override val maxChunkSiz
     var closed = false
     var extraFrameBefore: String? = null
 
+    private fun drops(request: JsonObject): Boolean {
+        val method = (request["method"] as JsonPrimitive).content
+        if (method != device.dropMethod || device.drops == 0) return false
+        device.drops--
+        return true
+    }
+
     override suspend fun write(characteristic: UUID, value: ByteArray) {
         when (characteristic) {
             ShellyRpcUuids.TX_CONTROL -> {
@@ -168,6 +199,7 @@ class FakeGattLink(private val device: FakeValveDevice, override val maxChunkSiz
                 incoming.append(value.decodeToString())
                 if (incoming.length >= expected) {
                     val request = Json.parseToJsonElement(incoming.toString()).jsonObject
+                    if (drops(request)) throw ValveException(ValveError.UNREACHABLE, "Operation failed with ATT error: 0x0e")
                     val answer = device.handle(request)
                     val extra = extraFrameBefore
                     extraFrameBefore = null
@@ -213,6 +245,9 @@ class FakeBleRadio(
     var pairError: ValveException? = null
     var connects = 0
     var lastLink: FakeGattLink? = null
+    val live = MutableSharedFlow<BleAdvertisement>(extraBufferCapacity = 64)
+
+    override fun advertisements(): Flow<BleAdvertisement> = live
 
     override suspend fun scan(durationMs: Long): List<BleAdvertisement> {
         if (!available) throw ValveException(ValveError.BLUETOOTH_UNAVAILABLE)

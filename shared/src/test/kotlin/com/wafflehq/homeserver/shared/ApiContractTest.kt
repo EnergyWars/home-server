@@ -1,5 +1,6 @@
 package com.wafflehq.homeserver.shared
 
+import com.wafflehq.homeserver.shared.model.ValveStageRequest
 import com.wafflehq.homeserver.shared.model.AddValveRequest
 import com.wafflehq.homeserver.shared.model.BridgeAppKeyRequest
 import com.wafflehq.homeserver.shared.model.BridgePairRequest
@@ -103,6 +104,7 @@ class ApiContractTest {
         roundTrip(ValveTargetRequest.serializer(), ValveTargetRequest(21.5))
         roundTrip(ValveBoostRequest.serializer(), ValveBoostRequest())
         roundTrip(ValvePositionRequest.serializer(), ValvePositionRequest(40))
+        roundTrip(ValveStageRequest.serializer(), ValveStageRequest(3))
         roundTrip(ValveLockRequest.serializer(), ValveLockRequest(true))
         roundTrip(ValveOffsetRequest.serializer(), ValveOffsetRequest(-2.0))
         roundTrip(

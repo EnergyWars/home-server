@@ -1,5 +1,6 @@
 package com.wafflehq.homeserver.shared.routine
 
+import com.wafflehq.homeserver.shared.model.Brightness
 import com.wafflehq.homeserver.shared.model.LightCommandDto
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -24,7 +25,7 @@ enum class Comparison { BELOW, ABOVE }
 enum class TargetType { LIGHT, GROUP }
 
 @Serializable
-enum class TemperatureSource { HUE_SENSOR, VALVE }
+enum class TemperatureSource { HUE_SENSOR, VALVE, BLE_SENSOR }
 
 @Serializable
 enum class DayPhase { DAYLIGHT, DARK }
@@ -74,6 +75,18 @@ data class ButtonTrigger(val buttonId: String, val event: String = ButtonEvents.
 data class LightStateTrigger(val targetType: TargetType, val targetId: String, val on: Boolean) : TriggerDto
 
 @Serializable
+@SerialName("contact")
+data class ContactTrigger(val sensorId: String, val open: Boolean, val minutes: Int = 0) : TriggerDto
+
+@Serializable
+@SerialName("humidity")
+data class HumidityTrigger(val sensorId: String, val comparison: Comparison, val percent: Int) : TriggerDto
+
+@Serializable
+@SerialName("brightness")
+data class BrightnessTrigger(val sensorId: String, val brightness: Brightness) : TriggerDto
+
+@Serializable
 sealed interface ConditionDto
 
 @Serializable
@@ -110,6 +123,18 @@ data class TemperatureCondition(
 ) : ConditionDto
 
 @Serializable
+@SerialName("contact")
+data class ContactCondition(val sensorId: String, val open: Boolean) : ConditionDto
+
+@Serializable
+@SerialName("humidity")
+data class HumidityCondition(val sensorId: String, val comparison: Comparison, val percent: Int) : ConditionDto
+
+@Serializable
+@SerialName("brightness")
+data class BrightnessCondition(val sensorId: String, val brightness: Brightness) : ConditionDto
+
+@Serializable
 sealed interface ActionDto
 
 @Serializable
@@ -135,6 +160,10 @@ data class ValveBoostStopAction(val address: String) : ActionDto
 @Serializable
 @SerialName("valve_position")
 data class ValvePositionAction(val address: String, val percent: Int) : ActionDto
+
+@Serializable
+@SerialName("valve_stage")
+data class ValveStageAction(val address: String, val stage: Int) : ActionDto
 
 @Serializable
 @SerialName("valve_thermostat")

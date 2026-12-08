@@ -73,4 +73,24 @@
     <string name="heating_route_server">Controlled via the home server</string>
     <string name="heating_route_phone">Controlled directly via Bluetooth</string>
     <string name="heating_route_both">Controlled via the home server, Bluetooth as fallback</string>
+    <string name="heating_valve_calibration_open">Calibrate valve</string>
+    <string name="heating_valve_calibration_title">Calibrate valve?</string>
+    <string name="heating_valve_calibration_message">The thermostat moves the valve motor through its full range once to find the end positions. This takes up to half a minute and you may hear the motor. The thermostat must be mounted on the radiator with its back cover closed.</string>
+    <string name="heating_valve_calibration_start">Start calibration</string>
+    <string name="heating_valve_calibration_started">Calibration done. If the thermostat still reports “not calibrated”, check that it is mounted correctly and try again.</string>
+    <string name="heating_battery_unknown">Battery: –</string>
+    <string name="heating_chip_battery">%1$s · %2$d %%</string>
+    <string name="heating_mode_temperature">Temperature mode</string>
+    <string name="heating_mode_stage">Heating level mode</string>
+    <string name="heating_mode_manual">Manual mode</string>
+    <string name="heating_mode_boost">Boost active</string>
+    <string name="heating_stage">Heating level</string>
+    <string name="heating_stages">Heating levels</string>
+    <string name="heating_manual_position">Valve fixed at</string>
+    <string name="heating_percent">%1$d %%</string>
+    <string name="widget_heating_battery">Batt. %1$d %%</string>
+    <string name="widget_heating_mode_temperature">Temperature</string>
+    <string name="widget_heating_mode_stage">Level</string>
+    <string name="widget_heating_mode_manual">Manual</string>
+    <string name="widget_heating_stage">Level %1$d</string>
 </resources>

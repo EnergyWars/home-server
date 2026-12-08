@@ -24,6 +24,7 @@ object ErrorMessages {
         ErrorCodes.BLUETOOTH_UNAVAILABLE -> R.string.error_bluetooth
         ErrorCodes.VALVE_UNREACHABLE -> R.string.error_valve_unreachable
         ErrorCodes.VALVE_ERROR -> R.string.error_valve
+        ErrorCodes.HEATING_LOCKED -> R.string.error_heating_locked
         ErrorCodes.BRIDGE_ERROR -> R.string.error_bridge
         else -> R.string.error_unknown
     }

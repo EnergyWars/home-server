@@ -1,5 +1,20 @@
 package com.wafflehq.lightdeck.ui.routines
 
+import com.wafflehq.homeserver.shared.model.Brightness
+import com.wafflehq.homeserver.shared.routine.ContactTrigger
+import com.wafflehq.homeserver.shared.routine.HumidityTrigger
+import com.wafflehq.homeserver.shared.routine.BrightnessTrigger
+import com.wafflehq.homeserver.shared.routine.ContactCondition
+import com.wafflehq.homeserver.shared.routine.HumidityCondition
+import com.wafflehq.homeserver.shared.routine.BrightnessCondition
+import java.time.LocalTime
+import com.wafflehq.lib.quickpicker.ConfigurableTimeField
+import com.wafflehq.homeserver.shared.util.TimeOfDay
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.wafflehq.homeserver.shared.model.HeatingStage
+import com.wafflehq.homeserver.shared.routine.ValveStageAction
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.wafflehq.lightdeck.R
@@ -47,7 +62,6 @@ import com.wafflehq.lightdeck.ui.components.ChoiceField
 import com.wafflehq.lightdeck.ui.components.NumberField
 import com.wafflehq.lightdeck.ui.components.RefChoiceField
 import com.wafflehq.lightdeck.ui.components.SwitchLine
-import com.wafflehq.lightdeck.ui.components.TextInput
 import com.wafflehq.lightdeck.ui.components.WeekdayPicker
 
 object ItemFieldTags {
@@ -55,6 +69,7 @@ object ItemFieldTags {
     const val NUMBER = "item_number"
     const val TIME = "item_time"
     const val TIME_TO = "item_time_to"
+    const val STAGE = "field_stage"
     const val SWITCH = "item_switch"
     const val COMPARISON = "item_comparison"
     const val TARGET_TYPE = "item_target_type"
@@ -71,7 +86,7 @@ private const val SECONDS_PER_MINUTE = 60
 fun TriggerFields(trigger: TriggerDto, refs: RoutineReferences, onChange: (TriggerDto) -> Unit) {
     when (trigger) {
         is TimeTrigger -> {
-            TextInput(stringResource(R.string.field_time), trigger.at, { onChange(trigger.copy(at = it)) }, tag = ItemFieldTags.TIME)
+            TimeField(R.string.field_time, trigger.at, ItemFieldTags.TIME) { onChange(trigger.copy(at = it)) }
             WeekdayPicker(trigger.days, { onChange(trigger.copy(days = it)) })
         }
         is SunTrigger -> {
@@ -101,14 +116,31 @@ fun TriggerFields(trigger: TriggerDto, refs: RoutineReferences, onChange: (Trigg
             DecimalField(stringResource(R.string.field_celsius), trigger.celsius) { onChange(trigger.copy(celsius = it)) }
         }
         is ButtonTrigger -> {
-            RefField(R.string.field_button, refs.buttons, trigger.buttonId) { onChange(trigger.copy(buttonId = it)) }
+            RefField(R.string.field_button, refs.buttons, trigger.buttonId) {
+                onChange(trigger.copy(buttonId = it, event = if (refs.isBluetoothSensor(it)) ButtonEvents.SHORT_RELEASE else trigger.event))
+            }
+            val events = if (refs.isBluetoothSensor(trigger.buttonId)) listOf(ButtonEvents.SHORT_RELEASE) else ButtonEvents.ALL
             ChoiceField(
-                stringResource(R.string.field_button_event), ButtonEvents.ALL, trigger.event, RoutineDescriber::buttonEvent,
+                stringResource(R.string.field_button_event), events, trigger.event, RoutineDescriber::buttonEvent,
                 { onChange(trigger.copy(event = it)) }, tag = ItemFieldTags.CHOICE,
             )
         }
         is LightStateTrigger -> TargetFields(trigger.targetType, trigger.targetId, trigger.on, refs) { type, id, on ->
             onChange(LightStateTrigger(type, id, on))
+        }
+        is ContactTrigger -> {
+            RefField(R.string.field_sensor, refs.contactSensors, trigger.sensorId) { onChange(trigger.copy(sensorId = it)) }
+            SwitchLine(stringResource(R.string.field_is_open), trigger.open, { onChange(trigger.copy(open = it)) }, tag = ItemFieldTags.SWITCH)
+            IntField(stringResource(R.string.field_open_minutes), trigger.minutes) { onChange(trigger.copy(minutes = it)) }
+        }
+        is HumidityTrigger -> {
+            RefField(R.string.field_sensor, refs.humiditySensors, trigger.sensorId) { onChange(trigger.copy(sensorId = it)) }
+            ComparisonField(trigger.comparison) { onChange(trigger.copy(comparison = it)) }
+            IntField(stringResource(R.string.field_humidity), trigger.percent) { onChange(trigger.copy(percent = it)) }
+        }
+        is BrightnessTrigger -> {
+            RefField(R.string.field_sensor, refs.brightnessSensors, trigger.sensorId) { onChange(trigger.copy(sensorId = it)) }
+            BrightnessField(trigger.brightness) { onChange(trigger.copy(brightness = it)) }
         }
     }
 }
@@ -117,8 +149,8 @@ fun TriggerFields(trigger: TriggerDto, refs: RoutineReferences, onChange: (Trigg
 fun ConditionFields(condition: ConditionDto, refs: RoutineReferences, onChange: (ConditionDto) -> Unit) {
     when (condition) {
         is TimeWindowCondition -> {
-            TextInput(stringResource(R.string.field_from), condition.from, { onChange(condition.copy(from = it)) }, tag = ItemFieldTags.TIME)
-            TextInput(stringResource(R.string.field_to), condition.to, { onChange(condition.copy(to = it)) }, tag = ItemFieldTags.TIME_TO)
+            TimeField(R.string.field_from, condition.from, ItemFieldTags.TIME) { onChange(condition.copy(from = it)) }
+            TimeField(R.string.field_to, condition.to, ItemFieldTags.TIME_TO) { onChange(condition.copy(to = it)) }
         }
         is WeekdayCondition -> WeekdayPicker(condition.days, { onChange(condition.copy(days = it)) })
         is DayPhaseCondition -> ChoiceField(
@@ -143,6 +175,19 @@ fun ConditionFields(condition: ConditionDto, refs: RoutineReferences, onChange: 
             RefField(R.string.field_source, refs.temperatureSources(condition.source), condition.sourceId) { onChange(condition.copy(sourceId = it)) }
             ComparisonField(condition.comparison) { onChange(condition.copy(comparison = it)) }
             DecimalField(stringResource(R.string.field_celsius), condition.celsius) { onChange(condition.copy(celsius = it)) }
+        }
+        is ContactCondition -> {
+            RefField(R.string.field_sensor, refs.contactSensors, condition.sensorId) { onChange(condition.copy(sensorId = it)) }
+            SwitchLine(stringResource(R.string.field_is_open), condition.open, { onChange(condition.copy(open = it)) }, tag = ItemFieldTags.SWITCH)
+        }
+        is HumidityCondition -> {
+            RefField(R.string.field_sensor, refs.humiditySensors, condition.sensorId) { onChange(condition.copy(sensorId = it)) }
+            ComparisonField(condition.comparison) { onChange(condition.copy(comparison = it)) }
+            IntField(stringResource(R.string.field_humidity), condition.percent) { onChange(condition.copy(percent = it)) }
+        }
+        is BrightnessCondition -> {
+            RefField(R.string.field_sensor, refs.brightnessSensors, condition.sensorId) { onChange(condition.copy(sensorId = it)) }
+            BrightnessField(condition.brightness) { onChange(condition.copy(brightness = it)) }
         }
     }
 }
@@ -177,13 +222,21 @@ fun ActionFields(action: ActionDto, refs: RoutineReferences, onChange: (ActionDt
             RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
             IntField(stringResource(R.string.field_percent), action.percent) { onChange(action.copy(percent = it)) }
         }
+        is ValveStageAction -> {
+            RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
+            ChoiceField(
+                stringResource(R.string.field_stage), HeatingStage.entries.map { it.level }, action.stage,
+                { UiText.Res(R.string.field_stage_option, it) },
+                { onChange(action.copy(stage = it)) }, tag = ItemFieldTags.STAGE,
+            )
+        }
         is ValveThermostatAction -> RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
         is ValveLockAction -> {
             RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
             SwitchLine(stringResource(R.string.field_lock_enabled), action.locked, { onChange(action.copy(locked = it)) }, tag = ItemFieldTags.SWITCH)
         }
         is MotionSensorAction -> {
-            RefField(R.string.field_sensor, refs.motionSensors, action.sensorId) { onChange(action.copy(sensorId = it)) }
+            RefField(R.string.field_sensor, refs.hueMotionSensors, action.sensorId) { onChange(action.copy(sensorId = it)) }
             SwitchLine(stringResource(R.string.field_sensor_enabled), action.enabled, { onChange(action.copy(enabled = it)) }, tag = ItemFieldTags.SWITCH)
         }
         is DelayAction -> IntField(stringResource(R.string.field_seconds), action.seconds) { onChange(action.copy(seconds = it)) }
@@ -218,6 +271,19 @@ private fun TargetFields(type: TargetType, id: String, on: Boolean, refs: Routin
 }
 
 @Composable
+private fun TimeField(labelRes: Int, value: String, tag: String, onChange: (String) -> Unit) {
+    val time = TimeOfDay.parse(value)
+    ConfigurableTimeField(
+        time = time ?: LocalTime.MIDNIGHT,
+        label = stringResource(labelRes),
+        useQuickTimeInput = true,
+        onTimeChange = { onChange(TimeOfDay.format(it)) },
+        modifier = Modifier.testTag(tag).fillMaxWidth(),
+        isError = time == null,
+    )
+}
+
+@Composable
 private fun TargetTypeField(type: TargetType, onChange: (TargetType) -> Unit) {
     ChoiceField(
         stringResource(R.string.field_target_type), TargetType.entries, type,
@@ -230,8 +296,25 @@ private fun TargetTypeField(type: TargetType, onChange: (TargetType) -> Unit) {
 private fun SourceField(source: TemperatureSource, onChange: (TemperatureSource) -> Unit) {
     ChoiceField(
         stringResource(R.string.field_source_type), TemperatureSource.entries, source,
-        { UiText.Res(if (it == TemperatureSource.VALVE) R.string.source_valve else R.string.source_hue_sensor) },
+        {
+            UiText.Res(
+                when (it) {
+                    TemperatureSource.HUE_SENSOR -> R.string.source_hue_sensor
+                    TemperatureSource.VALVE -> R.string.source_valve
+                    TemperatureSource.BLE_SENSOR -> R.string.source_room_sensor
+                },
+            )
+        },
         onChange, tag = ItemFieldTags.SOURCE,
+    )
+}
+
+@Composable
+private fun BrightnessField(brightness: Brightness, onChange: (Brightness) -> Unit) {
+    ChoiceField(
+        stringResource(R.string.field_brightness_level), Brightness.entries, brightness,
+        { UiText.Res(RoutineDescriber.brightnessLabel(it)) },
+        onChange, tag = ItemFieldTags.CHOICE,
     )
 }
 

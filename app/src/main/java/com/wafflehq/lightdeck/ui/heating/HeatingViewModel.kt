@@ -1,5 +1,10 @@
 package com.wafflehq.lightdeck.ui.heating
 
+import com.wafflehq.homeserver.shared.model.SensorDto
+import com.wafflehq.homeserver.shared.model.SensorKind
+import com.wafflehq.lightdeck.data.trv.HeatingLocks
+import com.wafflehq.homeserver.shared.model.HeatingStage
+import com.wafflehq.homeserver.shared.model.HeatingMode
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
 import com.wafflehq.homeserver.core.valve.ValveException
 import com.wafflehq.homeserver.core.valve.ValveError
@@ -52,13 +57,27 @@ data class HeatingUiState(
     val temperatureOffset: Double? = null,
     val batteryPercent: Int? = null,
     val runningOperations: Int = 0,
+    val valveCalibrationStarted: Boolean = false,
+    val pendingStage: HeatingStage? = null,
+    val comfortTarget: Double? = null,
     val failure: TrvFailure? = null,
     val scanFailure: TrvFailure? = null,
+    val lockedBy: List<String> = emptyList(),
+    val roomSensors: List<SensorDto> = emptyList(),
 ) {
+    val locked: Boolean get() = lockedBy.isNotEmpty()
+    val externalSensor: String? get() = selected?.serverValve?.externalSensor
     val device: TrvDevice? get() = selected?.device
     val shownFailure: TrvFailure? get() = failure ?: scanFailure
     val busy: Boolean get() = runningOperations > 0
     val shownTarget: Double? get() = pendingTarget ?: status?.targetCelsius
+    val mode: HeatingMode?
+        get() = when {
+            pendingStage != null -> HeatingMode.STAGE
+            pendingTarget != null -> HeatingMode.TEMPERATURE
+            else -> status?.mode
+        }
+    val shownStage: HeatingStage? get() = pendingStage ?: status?.stage.takeIf { pendingTarget == null }
 }
 
 @HiltViewModel
@@ -68,6 +87,7 @@ class HeatingViewModel @Inject constructor(
     private val settings: TrvSettingsRepository,
     private val directory: ThermostatDirectory,
     private val api: HomeServerApi,
+    private val locks: HeatingLocks,
 ) : ViewModel() {
 
     private val state = MutableStateFlow(HeatingUiState())
@@ -76,12 +96,17 @@ class HeatingViewModel @Inject constructor(
     private val scanAttempt = MutableStateFlow(0)
     private var searchJob: Job? = null
     private var targetDelayJob: Job? = null
+    private var valveFollowUpJob: Job? = null
+    private var minimumResetPending = false
     private var targetRevision = 0
     private var pairedStatus: Pair<String, ValveStatusDto>? = null
 
     init {
         viewModelScope.launch {
-            directory.sources.collect { sources -> state.update { it.copy(usesServer = sources.server) } }
+            directory.sources.collect { sources ->
+                state.update { it.copy(usesServer = sources.server) }
+                loadRoomSensors(sources.server)
+            }
         }
         viewModelScope.launch {
             directory.refresh()
@@ -103,13 +128,55 @@ class HeatingViewModel @Inject constructor(
                             selected = selected,
                             status = serverStatus?.status ?: pairedStatus?.takeIf { it.first == selected?.device?.address }?.second,
                             pendingTarget = null,
+                            pendingStage = null,
+                            comfortTarget = null,
                             temperatureOffset = serverStatus?.temperatureOffset,
                             batteryPercent = serverStatus?.batteryPercent,
+                            valveCalibrationStarted = false,
                             scanFailure = null,
+                            lockedBy = serverStatus?.lockedBy.orEmpty(),
                         )
                     }
                 }
+                selected?.let {
+                    restoreMemory(it)
+                    refreshLocks(it.device.address)
+                }
             }
+        }
+    }
+
+    private suspend fun restoreMemory(thermostat: Thermostat) {
+        val address = thermostat.device.address
+        val serverBattery = thermostat.serverValve?.batteryPercent
+        if (serverBattery != null && serverBattery != client.lastBattery(address)) {
+            client.reportBattery(address, serverBattery)
+        }
+        val battery = client.lastBattery(address)
+        val comfort = client.comfortTarget(address)
+        state.update {
+            if (it.device?.address != address) it else it.copy(batteryPercent = it.batteryPercent ?: battery, comfortTarget = comfort)
+        }
+    }
+
+    private suspend fun refreshLocks(address: String) {
+        val active = locks.active(address)
+        state.update { if (it.device?.address == address) it.copy(lockedBy = active) else it }
+    }
+
+    private suspend fun loadRoomSensors(usesServer: Boolean) {
+        val sensors = try {
+            if (usesServer) api.sensors().filter { it.kind == SensorKind.CLIMATE } else emptyList()
+        } catch (_: ServerException) {
+            emptyList()
+        }
+        state.update { it.copy(roomSensors = sensors) }
+    }
+
+    fun setExternalSensor(sensorAddress: String?) {
+        perform(sentRevision = null) { address ->
+            directory.update(serverCall { api.setExternalSensor(address, sensorAddress) })
+            return@perform { current: HeatingUiState -> current }
         }
     }
 
@@ -136,7 +203,9 @@ class HeatingViewModel @Inject constructor(
             radio.scan(TrvScanMode.MONITORING).collect { advertisement ->
                 if (advertisement.address != address) return@collect
                 val battery = advertisement.bthomeData?.let(BthomeBatteryParser::batteryPercent) ?: return@collect
+                if (battery == state.value.batteryPercent) return@collect
                 state.update { it.copy(batteryPercent = battery) }
+                client.reportBattery(address, battery)
             }
         } catch (error: ValveException) {
             state.update { it.copy(scanFailure = TrvFailure(error.error, error.detail)) }
@@ -169,7 +238,7 @@ class HeatingViewModel @Inject constructor(
 
     private suspend fun searchOnServer(): Boolean {
         val candidates = try {
-            api.scanValves().map { TrvCandidate(it.address, it.name, it.rssi ?: 0, it.likelyValve) }
+            api.scanValves().map { TrvCandidate(it.address, it.name, it.rssi, it.likelyValve) }
         } catch (error: ServerException) {
             if (directory.sources.first().phone && error.code == ServerException.NETWORK) return false
             fail(error.toValveException())
@@ -217,9 +286,38 @@ class HeatingViewModel @Inject constructor(
         readStatus()
     }
 
-    fun warmer() = changeTarget(TrvTemperature::warmer)
+    fun warmer() = changeTarget(TrvTemperature::warmer) { state.value.comfortTarget ?: TrvTemperature.DEFAULT_CELSIUS }
 
-    fun colder() = changeTarget(TrvTemperature::colder)
+    fun colder() = changeTarget(TrvTemperature::colder) { TrvTemperature.MIN_CELSIUS }
+
+    fun selectStage(stage: HeatingStage) {
+        if (state.value.device == null) return
+        targetDelayJob?.cancel()
+        valveFollowUpJob?.cancel()
+        minimumResetPending = false
+        state.update { it.copy(pendingStage = stage, pendingTarget = null) }
+        val command = execute(sentRevision = ++targetRevision) { client.setStage(it, stage) } ?: return
+        follow(command) { stage.isReachedBy(it) }
+    }
+
+    private fun follow(command: Job, arrived: (Int) -> Boolean) {
+        valveFollowUpJob = viewModelScope.launch {
+            command.join()
+            followValve(arrived)
+        }
+    }
+
+    private suspend fun followValve(arrived: (Int) -> Boolean) {
+        val address = state.value.device?.address ?: return
+        for (pause in VALVE_FOLLOW_UP_DELAYS_MS) {
+            if (state.value.failure != null) return
+            delay(pause)
+            if (state.value.device?.address != address) return
+            readStatus()?.join()
+            val position = state.value.status?.valvePercent ?: continue
+            if (arrived(position)) return
+        }
+    }
 
     fun toggleBoost() {
         val active = state.value.status?.boostActive ?: return
@@ -229,6 +327,14 @@ class HeatingViewModel @Inject constructor(
     fun loadCalibration() = executeCalibration { client.readCalibration(it) }
 
     fun setTemperatureOffset(celsius: Double) = executeCalibration { client.setTemperatureOffset(it, celsius) }
+
+    fun calibrateValve() {
+        state.update { it.copy(valveCalibrationStarted = false) }
+        perform(sentRevision = null) { address ->
+            val status = client.calibrateValve(address)
+            return@perform { current: HeatingUiState -> current.copy(status = status, valveCalibrationStarted = true) }
+        }
+    }
 
     private fun readStatus() = execute { client.readStatus(it) }
 
@@ -274,15 +380,26 @@ class HeatingViewModel @Inject constructor(
         state.update { it.copy(failure = TrvFailure(ValveError.PERMISSION_MISSING)) }
     }
 
-    private fun changeTarget(change: (Double) -> Double) {
-        val current = state.value.shownTarget ?: return
-        val target = change(current)
-        state.update { it.copy(pendingTarget = target) }
+    private fun changeTarget(change: (Double) -> Double, leaveModeTo: () -> Double) {
+        val mode = state.value.mode
+        val target = if (mode == null || mode == HeatingMode.TEMPERATURE) {
+            change(state.value.shownTarget ?: return)
+        } else {
+            leaveModeTo()
+        }
+        if (mode != null && mode != HeatingMode.TEMPERATURE) minimumResetPending = true
+        state.update { it.copy(pendingTarget = target, pendingStage = null) }
         val revision = ++targetRevision
         targetDelayJob?.cancel()
+        valveFollowUpJob?.cancel()
         targetDelayJob = viewModelScope.launch {
             delay(TARGET_DEBOUNCE_MS)
-            execute(sentRevision = revision) { client.setTarget(it, target) }
+            val command = execute(sentRevision = revision) { client.setTarget(it, target) } ?: return@launch
+            if (!minimumResetPending) return@launch
+            command.join()
+            minimumResetPending = false
+            val previous = state.value.status?.valvePercent
+            follow(command) { it != previous }
         }
     }
 
@@ -292,28 +409,34 @@ class HeatingViewModel @Inject constructor(
             return@perform { current: HeatingUiState -> current.copy(status = status) }
         }
 
-    private fun executeCalibration(operation: suspend (String) -> ValveCalibration) =
+    private fun executeCalibration(operation: suspend (String) -> ValveCalibration) {
         perform(sentRevision = null) { address ->
             val calibration = operation(address)
             return@perform { current: HeatingUiState ->
                 current.copy(status = calibration.status, temperatureOffset = calibration.offsetCelsius)
             }
         }
+    }
 
-    private fun perform(sentRevision: Int?, operation: suspend (String) -> (HeatingUiState) -> HeatingUiState) {
-        val address = state.value.device?.address ?: return
+    private fun perform(sentRevision: Int?, operation: suspend (String) -> (HeatingUiState) -> HeatingUiState): Job? {
+        val address = state.value.device?.address ?: return null
         state.update { it.copy(runningOperations = it.runningOperations + 1) }
-        viewModelScope.launch {
+        return viewModelScope.launch {
             try {
                 val apply = operation(address)
-                state.update { if (it.device?.address == address) apply(it).copy(failure = null) else it }
+                val comfort = client.comfortTarget(address)
+                state.update {
+                    if (it.device?.address == address) apply(it).copy(failure = null, comfortTarget = comfort) else it
+                }
             } catch (error: ValveException) {
                 if (state.value.device?.address == address) fail(error)
             } finally {
+                viewModelScope.launch { refreshLocks(address) }
                 state.update {
                     it.copy(
                         runningOperations = it.runningOperations - 1,
                         pendingTarget = if (sentRevision == targetRevision) null else it.pendingTarget,
+                        pendingStage = if (sentRevision == targetRevision) null else it.pendingStage,
                     )
                 }
             }
@@ -327,6 +450,7 @@ class HeatingViewModel @Inject constructor(
     companion object {
         const val SEARCH_DURATION_MS = 30_000L
         const val TARGET_DEBOUNCE_MS = 900L
+        val VALVE_FOLLOW_UP_DELAYS_MS = listOf(3_000L, 7_000L, 15_000L, 30_000L)
         const val BOOST_SECONDS = 1_800
         const val MAX_NAME_LENGTH = 60
     }

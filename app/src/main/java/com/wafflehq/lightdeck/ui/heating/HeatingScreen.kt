@@ -1,5 +1,17 @@
 package com.wafflehq.lightdeck.ui.heating
 
+import androidx.compose.material.icons.outlined.Lock
+import com.wafflehq.lightdeck.ui.components.ChoiceField
+import com.wafflehq.lightdeck.domain.common.UiText
+import com.wafflehq.lib.uicore.components.AppStatusPill
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Stairs
+import androidx.compose.material.icons.outlined.BatteryFull
+import androidx.compose.material.icons.outlined.BatteryAlert
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.Alignment
+import com.wafflehq.homeserver.shared.model.HeatingStage
+import com.wafflehq.homeserver.shared.model.HeatingMode
 import com.wafflehq.homeserver.shared.model.ValveIssue
 import com.wafflehq.homeserver.core.valve.ValveError
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -76,12 +88,15 @@ data class HeatingActions(
     val onWarmer: () -> Unit = {},
     val onColder: () -> Unit = {},
     val onBoost: () -> Unit = {},
+    val onStage: (HeatingStage) -> Unit = {},
     val onRemove: () -> Unit = {},
     val onGrantPermission: () -> Unit = {},
     val onLoadCalibration: () -> Unit = {},
     val onSetTemperatureOffset: (Double) -> Unit = {},
+    val onCalibrateValve: () -> Unit = {},
     val onSelect: (String) -> Unit = {},
     val onRename: (String) -> Unit = {},
+    val onExternalSensor: (String?) -> Unit = {},
 )
 
 @Composable
@@ -129,12 +144,15 @@ fun rememberHeatingActions(viewModel: HeatingViewModel): HeatingActions {
         onWarmer = viewModel::warmer,
         onColder = viewModel::colder,
         onBoost = viewModel::toggleBoost,
+        onStage = viewModel::selectStage,
         onRemove = viewModel::remove,
         onGrantPermission = { requestPermission(viewModel.uiState.value.device == null) },
         onLoadCalibration = viewModel::loadCalibration,
         onSetTemperatureOffset = viewModel::setTemperatureOffset,
+        onCalibrateValve = viewModel::calibrateValve,
         onSelect = viewModel::select,
         onRename = viewModel::rename,
+        onExternalSensor = viewModel::setExternalSensor,
     )
 }
 
@@ -275,7 +293,8 @@ private fun CandidateCard(candidate: TrvCandidate, onPair: (TrvCandidate) -> Uni
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
-                text = stringResource(R.string.heating_device_info, candidate.address, candidate.rssi),
+                text = candidate.rssi?.let { stringResource(R.string.heating_device_info, candidate.address, it) }
+                    ?: candidate.address,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -299,7 +318,16 @@ private fun ThermostatSelector(state: HeatingUiState, onSelect: (String) -> Unit
             AppFilterChip(
                 selected = address == state.device?.address,
                 onClick = { onSelect(address) },
-                label = { Text(thermostat.device.name) },
+                label = {
+                    val battery = thermostat.serverValve?.batteryPercent
+                    Text(
+                        if (battery == null) {
+                            thermostat.device.name
+                        } else {
+                            stringResource(R.string.heating_chip_battery, thermostat.device.name, battery)
+                        },
+                    )
+                },
                 modifier = Modifier.testTag(heatingSelectTag(address)),
             )
         }
@@ -313,6 +341,7 @@ private fun ThermostatContent(state: HeatingUiState, actions: HeatingActions, on
     var renaming by rememberSaveable { mutableStateOf(false) }
     ThermostatControls(state, actions)
     state.selected?.let { RouteHint(it) }
+    RoomSensorChoice(state, actions.onExternalSensor)
     BigActionButton(
         text = stringResource(R.string.heating_rename),
         icon = Icons.Outlined.Edit,
@@ -351,6 +380,7 @@ private fun ThermostatContent(state: HeatingUiState, actions: HeatingActions, on
             onDismiss = { calibrating = false },
         )
     }
+    ValveCalibrationAction(state, actions.onCalibrateValve)
     BigActionButton(
         text = stringResource(R.string.heating_add),
         icon = Icons.Outlined.Add,
@@ -397,25 +427,51 @@ private fun ThermostatContent(state: HeatingUiState, actions: HeatingActions, on
 }
 
 @Composable
+private fun RoomSensorChoice(state: HeatingUiState, onSelect: (String?) -> Unit) {
+    if (state.selected?.serverValve == null) return
+    if (state.roomSensors.isEmpty() && state.externalSensor == null) return
+    val current = state.externalSensor
+    val options = listOf<String?>(null) + (state.roomSensors.map { it.address } + listOfNotNull(current)).distinct()
+    ChoiceField(
+        label = stringResource(R.string.heating_room_sensor),
+        options = options,
+        selected = current,
+        optionLabel = { address ->
+            if (address == null) {
+                UiText.Res(R.string.heating_room_sensor_internal)
+            } else {
+                UiText.Plain(state.roomSensors.firstOrNull { it.address == address }?.name ?: address)
+            }
+        },
+        onSelect = { if (it != current) onSelect(it) },
+        tag = HEATING_ROOM_SENSOR_TAG,
+    )
+}
+
+@Composable
 internal fun ThermostatControls(state: HeatingUiState, actions: HeatingActions) {
     val status = state.status
     val target = state.shownTarget
+    val leavesMode = state.mode.let { it != null && it != HeatingMode.TEMPERATURE }
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(AppSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.sm),
         ) {
-            Text(state.device?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
-            Text(
-                text = stringResource(R.string.heating_target),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = temperatureText(target),
-                style = MaterialTheme.typography.displaySmall,
-                modifier = Modifier.testTag(HEATING_TARGET_TAG),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = state.device?.name.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                BatteryPill(state)
+            }
+            ModePills(state)
+            SetPoint(state)
             Text(
                 text = stringResource(R.string.heating_current, temperatureText(status?.currentCelsius)),
                 style = MaterialTheme.typography.bodyMedium,
@@ -426,11 +482,17 @@ internal fun ThermostatControls(state: HeatingUiState, actions: HeatingActions) 
             status?.valvePercent?.let {
                 Text(stringResource(R.string.heating_valve, it), style = MaterialTheme.typography.bodyMedium)
             }
-            state.batteryPercent?.let {
-                Text(stringResource(R.string.heating_battery, it), style = MaterialTheme.typography.bodyMedium)
-            }
             if (state.busy) AppLinearProgress(modifier = Modifier.fillMaxWidth().testTag(HEATING_PROGRESS_TAG))
         }
+    }
+    if (state.locked) {
+        AppBanner(
+            text = stringResource(R.string.heating_locked_by, state.lockedBy.joinToString()),
+            role = AppBannerRole.Warning,
+            variant = AppBannerVariant.Card,
+            icon = Icons.Outlined.Lock,
+            modifier = Modifier.fillMaxWidth().testTag(HEATING_LOCK_TAG),
+        )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
         BigActionButton(
@@ -439,7 +501,7 @@ internal fun ThermostatControls(state: HeatingUiState, actions: HeatingActions) 
             role = AppButtonRole.Primary,
             variant = AppButtonVariant.Tonal,
             onClick = actions.onColder,
-            enabled = target != null && target > TrvTemperature.MIN_CELSIUS,
+            enabled = leavesMode && !state.locked || !leavesMode && target != null && target > TrvTemperature.MIN_CELSIUS,
             height = ControlDefaults.HugeButtonHeight,
             modifier = Modifier.weight(1f),
         )
@@ -449,20 +511,22 @@ internal fun ThermostatControls(state: HeatingUiState, actions: HeatingActions) 
             role = AppButtonRole.Primary,
             variant = AppButtonVariant.Tonal,
             onClick = actions.onWarmer,
-            enabled = target != null && target < TrvTemperature.MAX_CELSIUS,
+            enabled = !state.locked && (leavesMode || target != null && target < TrvTemperature.MAX_CELSIUS),
             height = ControlDefaults.HugeButtonHeight,
             modifier = Modifier.weight(1f),
         )
     }
+    StageSelector(state, actions.onStage)
     BigActionButton(
         text = stringResource(if (status?.boostActive == true) R.string.heating_boost_stop else R.string.heating_boost_start),
         icon = Icons.Outlined.LocalFireDepartment,
         role = if (status?.boostActive == true) AppButtonRole.Error else AppButtonRole.Primary,
         variant = AppButtonVariant.Tonal,
         onClick = actions.onBoost,
-        enabled = status != null && !state.busy,
-        modifier = Modifier.fillMaxWidth(),
+        enabled = status != null && !state.busy && (!state.locked || status.boostActive),
+        modifier = Modifier.fillMaxWidth().testTag(HEATING_BOOST_TAG),
     )
+    if (state.valveCalibrationStarted) ValveCalibrationStartedBanner()
     status?.issues?.sorted()?.forEach {
         AppBanner(
             text = stringResource(it.messageRes()),
@@ -471,6 +535,115 @@ internal fun ThermostatControls(state: HeatingUiState, actions: HeatingActions) 
             icon = Icons.Outlined.WarningAmber,
         )
     }
+}
+
+@Composable
+private fun BatteryPill(state: HeatingUiState) {
+    val percent = state.batteryPercent
+    val low = state.status?.issues?.contains(ValveIssue.BATTERY_LOW) == true ||
+        percent != null && percent <= LOW_BATTERY_PERCENT
+    val colors = MaterialTheme.colorScheme
+    AppStatusPill(
+        text = if (percent == null) {
+            stringResource(R.string.heating_battery_unknown)
+        } else {
+            stringResource(R.string.heating_battery, percent)
+        },
+        containerColor = if (low) colors.errorContainer else colors.primaryContainer,
+        contentColor = if (low) colors.onErrorContainer else colors.onPrimaryContainer,
+        icon = if (low) Icons.Outlined.BatteryAlert else Icons.Outlined.BatteryFull,
+        modifier = Modifier.testTag(HEATING_BATTERY_TAG),
+    )
+}
+
+@Composable
+private fun ModePills(state: HeatingUiState) {
+    val mode = state.mode ?: return
+    val colors = MaterialTheme.colorScheme
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+        AppStatusPill(
+            text = stringResource(mode.labelRes()),
+            containerColor = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
+            icon = mode.icon(),
+            modifier = Modifier.testTag(HEATING_MODE_TAG),
+        )
+        if (state.status?.boostActive == true) {
+            AppStatusPill(
+                text = stringResource(R.string.heating_mode_boost),
+                containerColor = colors.errorContainer,
+                contentColor = colors.onErrorContainer,
+                icon = Icons.Outlined.LocalFireDepartment,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SetPoint(state: HeatingUiState) {
+    val label: String
+    val value: String
+    val tag: String
+    when (state.mode) {
+        HeatingMode.STAGE -> {
+            label = stringResource(R.string.heating_stage)
+            value = state.shownStage?.level?.toString() ?: stringResource(R.string.heating_unknown_value)
+            tag = HEATING_STAGE_TAG
+        }
+        HeatingMode.MANUAL -> {
+            label = stringResource(R.string.heating_manual_position)
+            value = state.status?.valvePercent?.let { stringResource(R.string.heating_percent, it) }
+                ?: stringResource(R.string.heating_unknown_value)
+            tag = HEATING_POSITION_TAG
+        }
+        else -> {
+            label = stringResource(R.string.heating_target)
+            value = temperatureText(state.shownTarget)
+            tag = HEATING_TARGET_TAG
+        }
+    }
+    Text(text = label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text = value, style = MaterialTheme.typography.displaySmall, modifier = Modifier.testTag(tag))
+}
+
+@Composable
+private fun StageSelector(state: HeatingUiState, onStage: (HeatingStage) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+        Text(stringResource(R.string.heating_stages), style = MaterialTheme.typography.titleSmall)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm),
+        ) {
+            HeatingStage.entries.forEach { stage ->
+                AppFilterChip(
+                    selected = state.shownStage == stage,
+                    onClick = { onStage(stage) },
+                    label = {
+                        Text(
+                            text = stage.level.toString(),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                    enabled = state.status != null && (!state.locked || stage.level == 0),
+                    modifier = Modifier.weight(1f).testTag(heatingStageTag(stage)),
+                )
+            }
+        }
+    }
+}
+
+private fun HeatingMode.labelRes(): Int = when (this) {
+    HeatingMode.TEMPERATURE -> R.string.heating_mode_temperature
+    HeatingMode.STAGE -> R.string.heating_mode_stage
+    HeatingMode.MANUAL -> R.string.heating_mode_manual
+}
+
+private fun HeatingMode.icon(): ImageVector = when (this) {
+    HeatingMode.TEMPERATURE -> Icons.Outlined.Thermostat
+    HeatingMode.STAGE -> Icons.Outlined.Stairs
+    HeatingMode.MANUAL -> Icons.Outlined.Tune
 }
 
 @Composable
@@ -536,6 +709,7 @@ fun ValveError.messageRes(): Int = when (this) {
     ValveError.PROTOCOL -> R.string.heating_error_protocol
     ValveError.REJECTED -> R.string.heating_error_rejected
     ValveError.UNKNOWN_VALVE -> R.string.heating_error_unknown
+    ValveError.LOCKED -> R.string.error_heating_locked
 }
 
 fun ValveIssue.messageRes(): Int = when (this) {
@@ -544,6 +718,10 @@ fun ValveIssue.messageRes(): Int = when (this) {
     ValveIssue.BATTERY_LOW -> R.string.heating_issue_battery_low
     ValveIssue.EXTERNAL_TEMPERATURE_MISSING -> R.string.heating_issue_external_missing
 }
+
+const val HEATING_LOCK_TAG = "heating_lock"
+const val HEATING_BOOST_TAG = "heating_boost"
+const val HEATING_ROOM_SENSOR_TAG = "heating_room_sensor"
 
 fun heatingPairTag(address: String) = "heating_pair_$address"
 
@@ -556,6 +734,14 @@ const val HEATING_RENAME_CONFIRM_TAG = "heating_rename_confirm"
 const val HEATING_NAME_TAG = "heating_name"
 const val HEATING_ROUTE_TAG = "heating_route"
 
+fun heatingStageTag(stage: HeatingStage) = "heating_stage_${stage.level}"
+
+private const val LOW_BATTERY_PERCENT = 20
+
+const val HEATING_BATTERY_TAG = "heating_battery"
+const val HEATING_MODE_TAG = "heating_mode"
+const val HEATING_STAGE_TAG = "heating_stage"
+const val HEATING_POSITION_TAG = "heating_position"
 const val HEATING_PROGRESS_TAG = "heating_progress"
 const val HEATING_TARGET_TAG = "heating_target"
 const val HEATING_REMOVE_TAG = "heating_remove"

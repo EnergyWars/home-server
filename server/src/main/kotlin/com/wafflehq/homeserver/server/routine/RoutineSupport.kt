@@ -1,6 +1,15 @@
 package com.wafflehq.homeserver.server.routine
 
+import com.wafflehq.homeserver.shared.routine.ValveStageAction
+import com.wafflehq.homeserver.core.hue.HueException
 import com.wafflehq.homeserver.server.TimeSource
+import com.wafflehq.homeserver.server.sensor.SensorService
+import com.wafflehq.homeserver.shared.heating.ConditionResult
+import com.wafflehq.homeserver.shared.model.SensorDto
+import com.wafflehq.homeserver.shared.model.SensorReadingDto
+import com.wafflehq.homeserver.shared.routine.BrightnessCondition
+import com.wafflehq.homeserver.shared.routine.ContactCondition
+import com.wafflehq.homeserver.shared.routine.HumidityCondition
 import com.wafflehq.homeserver.server.hue.HueService
 import com.wafflehq.homeserver.server.persistence.SettingsRepository
 import com.wafflehq.homeserver.server.valve.ValveService
@@ -47,12 +56,20 @@ interface HomeStateView {
     suspend fun snapshot(): HomeSnapshotDto
 
     fun valveStatus(address: String): ValveStatusDto?
+
+    fun sensor(address: String): SensorDto? = null
 }
 
-class LiveHomeState(private val hue: HueService, private val valves: ValveService) : HomeStateView {
+class LiveHomeState(
+    private val hue: HueService,
+    private val valves: ValveService,
+    private val sensors: SensorService,
+) : HomeStateView {
     override suspend fun snapshot(): HomeSnapshotDto = hue.snapshot()
 
     override fun valveStatus(address: String): ValveStatusDto? = valves.status(address.uppercase())
+
+    override fun sensor(address: String): SensorDto? = sensors.find(address)
 }
 
 class HomeActionExecutor(private val hue: HueService, private val valves: ValveService) : ActionExecutor {
@@ -67,6 +84,7 @@ class HomeActionExecutor(private val hue: HueService, private val valves: ValveS
             is ValveBoostAction -> valves.startBoost(action.address, action.durationSeconds)
             is ValveBoostStopAction -> valves.stopBoost(action.address)
             is ValvePositionAction -> valves.setPosition(action.address, action.percent)
+            is ValveStageAction -> valves.setStage(action.address, action.stage)
             is ValveThermostatAction -> valves.resumeThermostat(action.address)
             is ValveLockAction -> valves.setChildLock(action.address, action.locked)
             is MotionSensorAction -> hue.updateMotionSensor(action.sensorId, MotionSensorSettingsDto(enabled = action.enabled))
@@ -96,50 +114,85 @@ class ConditionEvaluator(
 ) {
     suspend fun allMet(conditions: List<ConditionDto>): Boolean = conditions.all { isMet(it) }
 
-    suspend fun isMet(condition: ConditionDto): Boolean {
+    suspend fun isMet(condition: ConditionDto): Boolean = result(condition) == ConditionResult.MET
+
+    suspend fun result(condition: ConditionDto): ConditionResult = try {
+        evaluate(condition)
+    } catch (error: HueException) {
+        ConditionResult.UNKNOWN
+    }
+
+    private suspend fun evaluate(condition: ConditionDto): ConditionResult {
         val now = time.localNow()
         return when (condition) {
             is TimeWindowCondition -> {
-                val from = TimeOfDay.parse(condition.from) ?: return false
-                val to = TimeOfDay.parse(condition.to) ?: return false
-                TimeOfDay.isWithin(now.toLocalTime(), from, to)
+                val from = TimeOfDay.parse(condition.from)
+                val to = TimeOfDay.parse(condition.to)
+                known(from != null && to != null && TimeOfDay.isWithin(now.toLocalTime(), from, to))
             }
-            is WeekdayCondition -> now.weekday() in condition.days
+            is WeekdayCondition -> known(now.weekday() in condition.days)
             is DayPhaseCondition -> {
-                val times = sun.times(now.toLocalDate(), now.zone) ?: return false
+                val times = sun.times(now.toLocalDate(), now.zone) ?: return ConditionResult.UNKNOWN
                 val time = now.toLocalTime()
                 val daylight = time >= times.sunrise && time < times.sunset
-                if (condition.phase == DayPhase.DAYLIGHT) daylight else !daylight
+                known(if (condition.phase == DayPhase.DAYLIGHT) daylight else !daylight)
             }
-            is LightLevelCondition -> {
-                val lux = state.snapshot().motionSensors.firstOrNull { it.lightLevelId == condition.sensorId || it.id == condition.sensorId }
-                    ?.lightLevelLux ?: return false
-                compare(lux, condition.comparison, condition.lux)
+            is LightLevelCondition -> reading(
+                condition.sensorId,
+                { it.lux },
+                { compare(it, condition.comparison, condition.lux) },
+            ) {
+                state.snapshot().motionSensors
+                    .firstOrNull { it.lightLevelId == condition.sensorId || it.id == condition.sensorId }?.lightLevelLux
             }
             is LightStateCondition -> {
                 val snapshot = state.snapshot()
                 val on = when (condition.targetType) {
                     TargetType.LIGHT -> snapshot.lights.firstOrNull { it.id == condition.targetId }?.on
                     TargetType.GROUP -> snapshot.groups.firstOrNull { it.id == condition.targetId }?.on
-                } ?: return false
-                on == condition.on
+                } ?: return ConditionResult.UNKNOWN
+                known(on == condition.on)
             }
-            is MotionStateCondition -> {
-                val motion = state.snapshot().motionSensors.firstOrNull { it.id == condition.sensorId }?.motion ?: return false
-                motion == condition.motion
-            }
-            is TemperatureCondition -> {
-                val celsius = temperature(condition.source, condition.sourceId) ?: return false
-                compare(celsius, condition.comparison, condition.celsius)
-            }
+            is MotionStateCondition -> reading(
+                condition.sensorId,
+                { it.motion },
+                { it == condition.motion },
+            ) { state.snapshot().motionSensors.firstOrNull { it.id == condition.sensorId }?.motion }
+            is TemperatureCondition -> temperature(condition)
+            is ContactCondition -> reading(condition.sensorId, { it.contactOpen }, { it == condition.open })
+            is HumidityCondition -> reading(
+                condition.sensorId,
+                { it.humidity },
+                { compare(it.toDouble(), condition.comparison, condition.percent.toDouble()) },
+            )
+            is BrightnessCondition -> reading(condition.sensorId, { it.brightness }, { it == condition.brightness })
         }
     }
 
-    private suspend fun temperature(source: TemperatureSource, id: String): Double? = when (source) {
-        TemperatureSource.HUE_SENSOR -> state.snapshot().motionSensors
-            .firstOrNull { it.temperatureId == id || it.id == id }?.temperatureCelsius
-        TemperatureSource.VALVE -> state.valveStatus(id)?.currentCelsius
+    private suspend fun temperature(condition: TemperatureCondition): ConditionResult {
+        val matches = { celsius: Double -> compare(celsius, condition.comparison, condition.celsius) }
+        return when (condition.source) {
+            TemperatureSource.BLE_SENSOR -> reading(condition.sourceId, { it.temperature }, matches)
+            TemperatureSource.VALVE -> state.valveStatus(condition.sourceId)?.currentCelsius
+                ?.let { known(matches(it)) } ?: ConditionResult.UNKNOWN
+            TemperatureSource.HUE_SENSOR -> state.snapshot().motionSensors
+                .firstOrNull { it.temperatureId == condition.sourceId || it.id == condition.sourceId }?.temperatureCelsius
+                ?.let { known(matches(it)) } ?: ConditionResult.UNKNOWN
+        }
     }
+
+    private suspend fun <T : Any> reading(
+        sensorId: String,
+        value: (SensorReadingDto) -> T?,
+        matches: (T) -> Boolean,
+        fallback: suspend () -> T? = { null },
+    ): ConditionResult {
+        val sensor = state.sensor(sensorId)
+        val current = (if (sensor != null) value(sensor.reading) else fallback()) ?: return ConditionResult.UNKNOWN
+        return if (sensor?.stale == true) ConditionResult.UNKNOWN else known(matches(current))
+    }
+
+    private fun known(met: Boolean): ConditionResult = if (met) ConditionResult.MET else ConditionResult.NOT_MET
 
     companion object {
         fun compare(value: Double, comparison: Comparison, threshold: Double): Boolean = when (comparison) {

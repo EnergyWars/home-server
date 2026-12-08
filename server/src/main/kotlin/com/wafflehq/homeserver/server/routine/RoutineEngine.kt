@@ -4,7 +4,10 @@ import com.wafflehq.homeserver.server.TimeSource
 import com.wafflehq.homeserver.server.events.EventBus
 import com.wafflehq.homeserver.server.events.HomeEvent
 import com.wafflehq.homeserver.server.persistence.RoutineRepository
+import com.wafflehq.homeserver.shared.routine.BrightnessTrigger
 import com.wafflehq.homeserver.shared.routine.ButtonTrigger
+import com.wafflehq.homeserver.shared.routine.ContactTrigger
+import com.wafflehq.homeserver.shared.routine.HumidityTrigger
 import com.wafflehq.homeserver.shared.routine.DelayAction
 import com.wafflehq.homeserver.shared.routine.IntervalTrigger
 import com.wafflehq.homeserver.shared.routine.LightLevelTrigger
@@ -42,7 +45,7 @@ class RoutineEngine(
 
     @Volatile private var routines: List<RoutineDto> = emptyList()
     private val running = ConcurrentHashMap<String, Job>()
-    private val noMotionTimers = ConcurrentHashMap<String, Job>()
+    private val delayTimers = ConcurrentHashMap<String, Job>()
     private val crossingState = ConcurrentHashMap<String, Boolean>()
     private val lastStarted = ConcurrentHashMap<String, Instant>()
     private var lastTickMinute: ZonedDateTime? = null
@@ -63,7 +66,7 @@ class RoutineEngine(
         val enabled = all.filter { it.enabled }
         val ids = enabled.map { it.id }.toSet()
         running.keys.filterNot { it in ids }.forEach { running.remove(it)?.cancel() }
-        noMotionTimers.keys.filterNot { key -> key.substringBefore(KEY_SEPARATOR) in ids }.forEach { noMotionTimers.remove(it)?.cancel() }
+        delayTimers.keys.filterNot { key -> key.substringBefore(KEY_SEPARATOR) in ids }.forEach { delayTimers.remove(it)?.cancel() }
         crossingState.keys.removeIf { key -> key.substringBefore(KEY_SEPARATOR) !in ids }
         routines = enabled
     }
@@ -119,8 +122,27 @@ class RoutineEngine(
                 when (trigger) {
                     is MotionTrigger -> if (event is HomeEvent.MotionChanged && event.sensorId == trigger.sensorId && event.motion) fire = true
                     is NoMotionTrigger -> if (event is HomeEvent.MotionChanged && event.sensorId == trigger.sensorId) {
-                        noMotionTimers.remove(key)?.cancel()
-                        if (!event.motion) scheduleNoMotion(key, routine.id, trigger.minutes)
+                        delayTimers.remove(key)?.cancel()
+                        if (!event.motion) scheduleDelayed(key, routine.id, trigger.minutes)
+                    }
+                    is ContactTrigger -> if (event is HomeEvent.ContactChanged &&
+                        event.sensorId.equals(trigger.sensorId, ignoreCase = true)
+                    ) {
+                        delayTimers.remove(key)?.cancel()
+                        if (event.open == trigger.open) {
+                            if (trigger.minutes == 0) fire = true else scheduleDelayed(key, routine.id, trigger.minutes)
+                        }
+                    }
+                    is HumidityTrigger -> if (event is HomeEvent.HumidityChanged &&
+                        event.sensorId.equals(trigger.sensorId, ignoreCase = true)
+                    ) {
+                        val satisfied = ConditionEvaluator.compare(event.percent.toDouble(), trigger.comparison, trigger.percent.toDouble())
+                        fire = crossed(key, satisfied) || fire
+                    }
+                    is BrightnessTrigger -> if (event is HomeEvent.BrightnessChanged &&
+                        event.sensorId.equals(trigger.sensorId, ignoreCase = true) && event.brightness == trigger.brightness
+                    ) {
+                        fire = true
                     }
                     is LightLevelTrigger -> if (event is HomeEvent.LightLevelChanged && event.lightLevelId == trigger.sensorId) {
                         fire = crossed(key, ConditionEvaluator.compare(event.lux, trigger.comparison, trigger.lux)) || fire
@@ -150,10 +172,10 @@ class RoutineEngine(
         return satisfied && !previous
     }
 
-    private fun scheduleNoMotion(key: String, routineId: String, minutes: Int) {
-        noMotionTimers[key] = scope.launch {
+    private fun scheduleDelayed(key: String, routineId: String, minutes: Int) {
+        delayTimers[key] = scope.launch {
             delay(minutes * MINUTE_MS)
-            noMotionTimers.remove(key)
+            delayTimers.remove(key)
             routines.firstOrNull { it.id == routineId }?.let { launchRun(it) }
         }
     }

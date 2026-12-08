@@ -8,4 +8,6 @@ class TrvAdvertisement(
     val rssi: Int,
     val hasShellyManufacturerData: Boolean,
     val bthomeData: ByteArray?,
+    val serviceData: Map<String, ByteArray> = emptyMap(),
+    val manufacturerData: Map<Int, ByteArray> = emptyMap(),
 )

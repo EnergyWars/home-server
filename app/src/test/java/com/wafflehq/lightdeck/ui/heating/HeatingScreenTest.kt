@@ -1,5 +1,8 @@
 package com.wafflehq.lightdeck.ui.heating
 
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import com.wafflehq.homeserver.shared.model.HeatingStage
 import com.wafflehq.lightdeck.testutil.ThermostatHarness
 import com.wafflehq.lightdeck.data.trv.Thermostat
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
@@ -51,8 +54,10 @@ class HeatingScreenTest {
         onWarmer = { calls += "warmer" },
         onColder = { calls += "colder" },
         onBoost = { calls += "boost" },
+        onStage = { calls += "stage:${it.level}" },
         onRemove = { calls += "remove" },
         onGrantPermission = { calls += "grant" },
+        onCalibrateValve = { calls += "calibrateValve" },
     )
     private var state by mutableStateOf(HeatingUiState(loading = false))
     private val paired = HeatingUiState(
@@ -105,6 +110,14 @@ class HeatingScreenTest {
     }
 
     @Test
+    fun `devices without signal strength show only their address`() {
+        show(HeatingUiState(loading = false, candidates = listOf(TrvCandidate(TRV_ADDRESS, null, null, false))))
+
+        rule.onNodeWithText(TRV_ADDRESS).assertIsDisplayed()
+        rule.onNodeWithText("dBm", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `empty searches and running pairing are reported`() {
         show(HeatingUiState(loading = false, searched = true))
         rule.onNodeWithText(string(R.string.heating_nothing_found)).assertIsDisplayed()
@@ -139,6 +152,49 @@ class HeatingScreenTest {
         rule.onNodeWithContentDescription(string(R.string.cd_refresh)).performClick()
 
         assertEquals(listOf("warmer", "colder", "boost", "refresh"), calls)
+    }
+
+    @Test
+    fun `temperature mode is announced and stages can be chosen`() {
+        show(paired)
+
+        rule.onNodeWithTag(HEATING_MODE_TAG).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.heating_mode_temperature)).assertIsDisplayed()
+        HeatingStage.entries.forEach {
+            rule.onNodeWithTag(heatingStageTag(it)).performScrollTo().assertIsNotSelected().performClick()
+        }
+
+        assertEquals(listOf("stage:0", "stage:1", "stage:2", "stage:3", "stage:4", "stage:5"), calls)
+    }
+
+    @Test
+    fun `stage mode replaces the target temperature with the stage`() {
+        show(paired.copy(status = ValveStatusDto(19.5, 4.0, 35, false, minValvePercent = 35)))
+
+        rule.onNodeWithText(string(R.string.heating_mode_stage)).assertIsDisplayed()
+        rule.onNodeWithTag(HEATING_STAGE_TAG).assertTextEquals("3")
+        rule.onNodeWithTag(HEATING_TARGET_TAG).assertDoesNotExist()
+        rule.onNodeWithTag(heatingStageTag(HeatingStage.THREE)).assertIsSelected()
+        click(R.string.heating_colder)
+        click(R.string.heating_warmer)
+
+        assertEquals(listOf("colder", "warmer"), calls)
+    }
+
+    @Test
+    fun `manual mode shows the fixed position`() {
+        show(paired.copy(status = ValveStatusDto(19.5, 21.0, 40, false, thermostatEnabled = false)))
+
+        rule.onNodeWithText(string(R.string.heating_mode_manual)).assertIsDisplayed()
+        rule.onNodeWithTag(HEATING_POSITION_TAG).assertTextEquals(string(R.string.heating_percent, 40))
+        rule.onNodeWithTag(HEATING_TARGET_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `an unknown battery level is still visible`() {
+        show(paired.copy(batteryPercent = null))
+
+        rule.onNodeWithText(string(R.string.heating_battery_unknown)).assertIsDisplayed()
     }
 
     @Test
@@ -178,6 +234,29 @@ class HeatingScreenTest {
     }
 
     @Test
+    fun `valve calibration asks for confirmation`() {
+        show(paired)
+
+        rule.onNodeWithTag(HEATING_VALVE_CALIBRATION_OPEN_TAG).performScrollTo().performClick()
+        rule.onNodeWithText(string(R.string.heating_valve_calibration_message)).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.action_cancel)).performClick()
+        assertEquals(emptyList<String>(), calls)
+        rule.onNodeWithTag(HEATING_VALVE_CALIBRATION_OPEN_TAG).performClick()
+        rule.onNodeWithTag(HEATING_VALVE_CALIBRATION_CONFIRM_TAG).performClick()
+
+        assertEquals(listOf("calibrateValve"), calls)
+    }
+
+    @Test
+    fun `valve calibration is disabled while busy and announced when started`() {
+        show(paired.copy(runningOperations = 1))
+        rule.onNodeWithTag(HEATING_VALVE_CALIBRATION_OPEN_TAG).performScrollTo().assertIsNotEnabled()
+
+        state = paired.copy(valveCalibrationStarted = true)
+        rule.onNodeWithTag(HEATING_VALVE_CALIBRATION_STARTED_TAG).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `every error has its own message`() {
         assertEquals(ValveError.entries.size, ValveError.entries.map { it.messageRes() }.toSet().size)
     }
@@ -185,7 +264,7 @@ class HeatingScreenTest {
     @Test
     fun `route shows the view model state`() {
         val radio = FakeTrvRadio()
-        val viewModel = ThermostatHarness(radio).let { HeatingViewModel(radio, it.client, it.settings, it.directory, it.api) }
+        val viewModel = ThermostatHarness(radio).let { HeatingViewModel(radio, it.client, it.settings, it.directory, it.api, it.locks) }
         rule.setThemedContent { HeatingRoute({}, {}, {}, viewModel) }
 
         rule.onNodeWithText(string(R.string.heating_pair_title)).assertIsDisplayed()

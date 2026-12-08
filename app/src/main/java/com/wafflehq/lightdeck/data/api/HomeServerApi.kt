@@ -4,13 +4,22 @@ import com.wafflehq.homeserver.shared.model.BridgeStatusDto
 import com.wafflehq.homeserver.shared.model.DiscoveredBridgeDto
 import com.wafflehq.homeserver.shared.model.EventPageDto
 import com.wafflehq.homeserver.shared.model.EventSource
+import com.wafflehq.homeserver.shared.model.HeatingLockDto
+import com.wafflehq.homeserver.shared.model.HeatingLockStatusDto
+import com.wafflehq.homeserver.shared.model.SensorCandidateDto
+import com.wafflehq.homeserver.shared.model.SensorDto
+import com.wafflehq.homeserver.shared.model.SensorHistoryReportDto
+import com.wafflehq.homeserver.shared.model.SensorKind
+import com.wafflehq.homeserver.shared.model.HistoryResolution
 import com.wafflehq.homeserver.shared.model.HomeSnapshotDto
+import com.wafflehq.homeserver.shared.model.LightHistoryReportDto
 import com.wafflehq.homeserver.shared.model.LightCommandDto
 import com.wafflehq.homeserver.shared.model.MotionSensorSettingsDto
 import com.wafflehq.homeserver.shared.model.ServerSettingsDto
 import com.wafflehq.homeserver.shared.model.ServerStatusDto
 import com.wafflehq.homeserver.shared.model.ValveCandidateDto
 import com.wafflehq.homeserver.shared.model.ValveDto
+import com.wafflehq.homeserver.shared.model.ValveHistoryReportDto
 import com.wafflehq.homeserver.shared.routine.RoutineDto
 import com.wafflehq.homeserver.shared.routine.RoutineIssue
 import com.wafflehq.homeserver.shared.routine.RoutineRunDto
@@ -47,10 +56,27 @@ interface HomeServerApi {
     suspend fun removeValve(address: String)
     suspend fun refreshValve(address: String): ValveDto
     suspend fun setValveTarget(address: String, celsius: Double): ValveDto
+    suspend fun setValveStage(address: String, stage: Int): ValveDto
     suspend fun startBoost(address: String, seconds: Int): ValveDto
     suspend fun stopBoost(address: String): ValveDto
     suspend fun readOffset(address: String): ValveDto
     suspend fun setOffset(address: String, offset: Double): ValveDto
+    suspend fun calibrateValve(address: String): ValveDto
+
+    suspend fun sensors(): List<SensorDto>
+    suspend fun scanSensors(): List<SensorCandidateDto>
+    suspend fun addSensor(address: String, name: String, kind: SensorKind): SensorDto
+    suspend fun renameSensor(address: String, name: String): SensorDto
+    suspend fun removeSensor(address: String)
+    suspend fun setExternalSensor(valveAddress: String, sensorAddress: String?): ValveDto
+
+    suspend fun heatingLocks(): List<HeatingLockDto>
+    suspend fun heatingLockStatus(): HeatingLockStatusDto
+    suspend fun createHeatingLock(lock: HeatingLockDto): HeatingLockDto
+    suspend fun updateHeatingLock(lock: HeatingLockDto): HeatingLockDto
+    suspend fun deleteHeatingLock(id: String)
+
+    suspend fun sensorHistory(from: Long, to: Long, resolution: HistoryResolution): SensorHistoryReportDto
 
     suspend fun routines(): List<RoutineDto>
     suspend fun routine(id: String): RoutineDto
@@ -61,6 +87,9 @@ interface HomeServerApi {
     suspend fun runRoutine(id: String): RoutineRunDto
 
     suspend fun events(before: Long? = null, limit: Int = DEFAULT_PAGE, source: EventSource? = null): EventPageDto
+
+    suspend fun lightHistory(from: Long, to: Long, resolution: HistoryResolution): LightHistoryReportDto
+    suspend fun valveHistory(from: Long, to: Long, resolution: HistoryResolution): ValveHistoryReportDto
 
     companion object {
         const val DEFAULT_PAGE = 50

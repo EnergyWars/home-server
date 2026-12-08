@@ -9,6 +9,8 @@ interface TrvStatusListener {
 
     suspend fun onFailure(error: ValveError)
 
+    suspend fun onBattery(percent: Int)
+
     suspend fun onDeviceChanged()
 
     suspend fun onRemoved()
@@ -17,6 +19,8 @@ interface TrvStatusListener {
         override suspend fun onStatus(status: ValveStatusDto) = Unit
 
         override suspend fun onFailure(error: ValveError) = Unit
+
+        override suspend fun onBattery(percent: Int) = Unit
 
         override suspend fun onDeviceChanged() = Unit
 

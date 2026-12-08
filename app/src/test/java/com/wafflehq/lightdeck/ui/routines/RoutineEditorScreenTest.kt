@@ -1,5 +1,8 @@
 package com.wafflehq.lightdeck.ui.routines
 
+import androidx.compose.ui.test.assertTextContains
+import com.wafflehq.lib.quickpicker.QuickPickerTestTags
+import com.wafflehq.homeserver.shared.routine.ValveStageAction
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +69,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class, sdk = [34])
+@Config(application = Application::class, sdk = [34], qualifiers = "w320dp-h1200dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RoutineEditorScreenTest {
     @get:Rule
@@ -89,7 +92,7 @@ class RoutineEditorScreenTest {
     private val actions: List<ActionDto> = listOf(
         LightAction(TargetType.GROUP, "room-1", LightCommandDto(on = true, brightness = 80.0)), SceneAction("scene-1"),
         ValveTargetAction(address, 21.0), ValveBoostAction(address, 1800), ValveBoostStopAction(address),
-        MotionSensorAction("motion-1", false), DelayAction(60),
+        MotionSensorAction("motion-1", false), DelayAction(60), ValveStageAction(address, 2),
     )
     private val routine = RoutineDto(id = "r1", name = "All", triggers = triggers, conditions = conditions, actions = actions)
 
@@ -160,6 +163,18 @@ class RoutineEditorScreenTest {
     }
 
     @Test
+    fun `a heating level can be chosen for a routine`() {
+        show()
+        val index = actions.lastIndex
+
+        rule.onNodeWithTag(EditorTags.item(Section.ACTION, index)).tap()
+        rule.choose(ItemFieldTags.STAGE, string(R.string.field_stage_option, 4))
+        rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
+
+        assertEquals(listOf<Pair<Int?, ActionDto>>(index to ValveStageAction(address, 4)), savedActions)
+    }
+
+    @Test
     fun `header fields and list controls`() {
         show(error = UiText.Res(R.string.editor_invalid))
 
@@ -195,12 +210,30 @@ class RoutineEditorScreenTest {
         assertTrue(savedActions.isEmpty())
     }
 
+    private fun typeTime(fieldTag: String, digits: String) {
+        rule.onNodeWithTag(fieldTag).performClick()
+        digits.forEach { rule.onNodeWithTag(QuickPickerTestTags.digit(it.digitToInt())).performClick() }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun `an unreadable time can be replaced with the quick picker`() {
+        show(EditorState(routine.copy(triggers = listOf(TimeTrigger("later"))), loaded = true))
+
+        rule.onNodeWithTag(EditorTags.item(Section.TRIGGER, 0)).tap()
+        rule.onNodeWithTag(ItemFieldTags.TIME).assertTextContains("00:00")
+        typeTime(ItemFieldTags.TIME, "0615")
+        rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
+
+        assertEquals(listOf<Pair<Int?, TriggerDto>>(0 to TimeTrigger("06:15")), savedTriggers)
+    }
+
     @Test
     fun `trigger fields edit values`() {
         show()
 
         rule.onNodeWithTag(EditorTags.item(Section.TRIGGER, 0)).tap()
-        rule.onNodeWithTag(ItemFieldTags.TIME).performTextReplacement("08:30")
+        typeTime(ItemFieldTags.TIME, "0830")
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
 
         rule.onNodeWithTag(EditorTags.item(Section.TRIGGER, 1)).tap()
@@ -240,7 +273,7 @@ class RoutineEditorScreenTest {
         show()
 
         rule.onNodeWithTag(EditorTags.item(Section.CONDITION, 0)).tap()
-        rule.onNodeWithTag(ItemFieldTags.TIME_TO).performTextReplacement("23:00")
+        typeTime(ItemFieldTags.TIME_TO, "2300")
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
 
         rule.onNodeWithTag(EditorTags.item(Section.CONDITION, 2)).tap()

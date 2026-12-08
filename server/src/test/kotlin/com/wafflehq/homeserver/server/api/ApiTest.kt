@@ -10,7 +10,23 @@ import com.wafflehq.homeserver.core.hue.HueException
 import com.wafflehq.homeserver.core.hue.HuePairingClient
 import com.wafflehq.homeserver.server.hue.HueService
 import com.wafflehq.homeserver.core.testutil.HueTestServer
+import com.wafflehq.homeserver.server.history.HistoryService
 import com.wafflehq.homeserver.server.persistence.EventRepository
+import com.wafflehq.homeserver.server.heating.HeatingLockService
+import com.wafflehq.homeserver.server.persistence.HeatingLockRepository
+import com.wafflehq.homeserver.server.persistence.SensorHistoryRepository
+import com.wafflehq.homeserver.server.persistence.SensorRepository
+import com.wafflehq.homeserver.server.sensor.ExternalTemperatureFeeder
+import com.wafflehq.homeserver.server.sensor.SensorService
+import com.wafflehq.homeserver.core.testutil.SensorAdverts
+import com.wafflehq.homeserver.shared.model.HeatingLockDto
+import com.wafflehq.homeserver.shared.model.HeatingLockStatusDto
+import com.wafflehq.homeserver.shared.model.SensorCandidateDto
+import com.wafflehq.homeserver.shared.model.SensorDto
+import com.wafflehq.homeserver.shared.model.SensorHistoryReportDto
+import com.wafflehq.homeserver.shared.routine.ContactCondition
+import com.wafflehq.homeserver.server.persistence.LightHistoryRepository
+import com.wafflehq.homeserver.server.persistence.ValveHistoryRepository
 import com.wafflehq.homeserver.server.persistence.RoutineRepository
 import com.wafflehq.homeserver.server.persistence.SettingsRepository
 import com.wafflehq.homeserver.server.persistence.StoredBridge
@@ -36,7 +52,10 @@ import com.wafflehq.homeserver.shared.model.ErrorCodes
 import com.wafflehq.homeserver.shared.model.ErrorDto
 import com.wafflehq.homeserver.shared.model.EventDto
 import com.wafflehq.homeserver.shared.model.EventPageDto
+import com.wafflehq.homeserver.shared.model.HistoryResolution
 import com.wafflehq.homeserver.shared.model.HomeSnapshotDto
+import com.wafflehq.homeserver.shared.model.LightHistoryReportDto
+import com.wafflehq.homeserver.shared.model.ValveHistoryReportDto
 import com.wafflehq.homeserver.shared.model.ServerStatusDto
 import com.wafflehq.homeserver.shared.model.ValveCandidateDto
 import com.wafflehq.homeserver.shared.model.ValveDto
@@ -97,13 +116,22 @@ class ApiTest {
         settings, HueApiFactory { _, _ -> api }, HuePairingClient(pairingServer.factory, portOverride = pairingServer.server.port),
         HueDiscoveryClient(OkHttpClient(), discoveryServer.url("/")), bus, time,
     )
+    private val valveRepository = ValveRepository(db, time)
+    private val sensorRepository = SensorRepository(db, time)
+    private val history = HistoryService(
+        LightHistoryRepository(db), ValveHistoryRepository(db), valveRepository, settings, time,
+        SensorHistoryRepository(db), sensorRepository,
+    )
     private val valves = ValveService(
-        radio, ShellyValveClient(radio, ValveClientTiming(pollIntervalMs = 1)), ValveRepository(db, time), settings, bus, time,
+        radio, ShellyValveClient(radio, ValveClientTiming(pollIntervalMs = 1, calibrationSettleMs = 1)), valveRepository, settings, bus, time, history,
         scanDurationMs = 1, batteryScanMs = 1,
     )
     private val routines = RoutineRepository(db, time)
     private val events = EventRepository(db)
     private val sun = SunSchedule(settings)
+    private val sensors = SensorService(radio, sensorRepository, bus, time, history, scanDurationMs = 1)
+    private val conditions = ConditionEvaluator(LiveHomeState(hue, valves, sensors), sun, time)
+    private val heatingLocks = HeatingLockService(HeatingLockRepository(db, time), settings, valves, bus, time, conditions::result)
     private val components = ServerComponents(
         apiToken = TOKEN,
         version = "test",
@@ -116,8 +144,12 @@ class ApiTest {
         recorder = EventRecorder(bus, events, settings, time),
         hue = hue,
         valves = valves,
-        engine = RoutineEngine(routines, HomeActionExecutor(hue, valves), ConditionEvaluator(LiveHomeState(hue, valves), sun, time), sun, bus, time),
+        engine = RoutineEngine(routines, HomeActionExecutor(hue, valves), conditions, sun, bus, time),
         sun = sun,
+        history = history,
+        sensors = sensors,
+        heatingLocks = heatingLocks,
+        temperatureFeeder = ExternalTemperatureFeeder(valves, sensors, bus, time),
     )
 
     @AfterTest
@@ -159,6 +191,59 @@ class ApiTest {
     private suspend fun <T> HttpResponse.decode(serializer: KSerializer<T>): T = ApiJson.decodeFromString(serializer, bodyAsText())
 
     private suspend fun HttpResponse.errorCode(): String = decode(ErrorDto.serializer()).code
+
+    @Test
+    fun `sensors heating locks and external temperature are managed over the api`() = withApi { client ->
+        radio.advertisements = listOf(SensorAdverts.climate(19.5, 45), SensorAdverts.contact(open = false))
+        val candidates = client.call("POST", ApiRoutes.SENSOR_SCAN).decode(ListSerializer(SensorCandidateDto.serializer()))
+        assertEquals(2, candidates.size)
+        val add = { address: String, kind: String -> "{\"address\":\"$address\",\"name\":\"S $kind\",\"kind\":\"$kind\"}" }
+        assertEquals(
+            HttpStatusCode.Created,
+            client.call("POST", ApiRoutes.SENSORS, add(SensorAdverts.CONTACT, "CONTACT")).status,
+        )
+        client.call("POST", ApiRoutes.SENSORS, add(SensorAdverts.CLIMATE, "CLIMATE"))
+        sensors.handle(SensorAdverts.contact(open = true))
+        sensors.handle(SensorAdverts.climate(19.5, 45))
+        assertEquals(2, client.call("GET", ApiRoutes.SENSORS).decode(ListSerializer(SensorDto.serializer())).size)
+        assertEquals(
+            "Door",
+            client.call("PATCH", ApiRoutes.sensor(SensorAdverts.CONTACT), "{\"name\":\"Door\"}").decode(SensorDto.serializer()).name,
+        )
+        assertEquals("Door", client.call("GET", ApiRoutes.sensor(SensorAdverts.CONTACT)).decode(SensorDto.serializer()).name)
+        assertEquals(ErrorCodes.NOT_FOUND, client.call("GET", ApiRoutes.sensor("C0:00:00:00:00:77")).errorCode())
+
+        client.call("POST", ApiRoutes.VALVES, "{\"address\":\"$VALVE\",\"name\":\"Bath\"}")
+        val external = client.call("PUT", ApiRoutes.valveExternalSensor(VALVE), "{\"sensorAddress\":\"${SensorAdverts.CLIMATE}\"}")
+        assertEquals(SensorAdverts.CLIMATE, external.decode(ValveDto.serializer()).externalSensor)
+        assertEquals(19.5, radio.device.externalTemperature)
+
+        val lock = HeatingLockDto(name = "Window", conditions = listOf(ContactCondition(SensorAdverts.CONTACT, true)))
+        val body = ApiJson.encodeToString(HeatingLockDto.serializer(), lock)
+        val created = client.call("POST", ApiRoutes.HEATING_LOCKS, body).decode(HeatingLockDto.serializer())
+        assertEquals(1, client.call("GET", ApiRoutes.HEATING_LOCKS).decode(ListSerializer(HeatingLockDto.serializer())).size)
+        assertEquals(1, client.call("GET", ApiRoutes.HEATING_LOCK_STATUS).decode(HeatingLockStatusDto.serializer()).active.size)
+        val rejected = client.call("PUT", ApiRoutes.valveTarget(VALVE), "{\"celsius\":22.0}")
+        assertEquals(HttpStatusCode.Conflict, rejected.status)
+        val error = rejected.decode(ErrorDto.serializer())
+        assertEquals(ErrorCodes.HEATING_LOCKED to listOf("Window"), error.code to error.details)
+        assertEquals(
+            ErrorCodes.VALIDATION,
+            client.call("POST", ApiRoutes.HEATING_LOCKS, "{\"name\":\"\"}").errorCode(),
+        )
+        client.call("PUT", ApiRoutes.heatingLock(created.id), body)
+        assertEquals(HttpStatusCode.NotFound, client.call("PUT", ApiRoutes.heatingLock("x"), body).status)
+        assertEquals(HttpStatusCode.NoContent, client.call("DELETE", ApiRoutes.heatingLock(created.id)).status)
+        assertEquals(HttpStatusCode.NotFound, client.call("DELETE", ApiRoutes.heatingLock(created.id)).status)
+
+        time.advanceSeconds(60)
+        val report = client.call("GET", ApiRoutes.HISTORY_SENSORS).decode(SensorHistoryReportDto.serializer())
+        assertEquals(2, report.sensors.size)
+        assertEquals(2, client.call("GET", ApiRoutes.STATUS).decode(ServerStatusDto.serializer()).sensorCount)
+        assertEquals(HttpStatusCode.NoContent, client.call("DELETE", ApiRoutes.sensor(SensorAdverts.CLIMATE)).status)
+        assertEquals(null, client.call("GET", ApiRoutes.valve(VALVE)).decode(ValveDto.serializer()).externalSensor)
+        assertEquals(null, radio.device.externalTemperature)
+    }
 
     @Test
     fun `health is public but api needs the token`() = withApi { client ->
@@ -242,6 +327,30 @@ class ApiTest {
     }
 
     @Test
+    fun `history endpoints report light time and valve opening`() = withApi { client ->
+        client.call("POST", ApiRoutes.VALVES, """{"address":"$VALVE","name":"Bad"}""")
+        time.advanceSeconds(1800)
+        val lights = client.call("GET", ApiRoutes.HISTORY_LIGHTS).decode(LightHistoryReportDto.serializer())
+        assertEquals(HistoryResolution.HOUR, lights.resolution)
+        assertEquals(setOf("light-strip", "light-bulb"), lights.lights.map { it.lightId }.toSet())
+        assertEquals(1_800_000L, lights.lights.first { it.lightId == "light-strip" }.onMillis)
+        assertEquals(0L, lights.lights.first { it.lightId == "light-bulb" }.onMillis)
+        assertEquals("Wohnzimmer Strip", lights.lights.first().name)
+
+        val now = time.now().toEpochMilli()
+        val valves = client.call("GET", "${ApiRoutes.HISTORY_VALVES}?from=${now - 3_600_000}&to=$now&resolution=day")
+            .decode(ValveHistoryReportDto.serializer())
+        assertEquals(HistoryResolution.DAY, valves.resolution)
+        assertEquals("Bad", valves.valves.single().name)
+        assertEquals(35.0, valves.valves.single().averagePercent)
+
+        assertEquals(HttpStatusCode.BadRequest, client.call("GET", "${ApiRoutes.HISTORY_LIGHTS}?resolution=week").status)
+        assertEquals(HttpStatusCode.BadRequest, client.call("GET", "${ApiRoutes.HISTORY_LIGHTS}?from=10&to=5").status)
+        assertEquals(HttpStatusCode.BadRequest, client.call("GET", "${ApiRoutes.HISTORY_VALVES}?from=0&to=${200L * 86_400_000}").status)
+        assertEquals(HttpStatusCode.Unauthorized, client.call("GET", ApiRoutes.HISTORY_LIGHTS, token = null).status)
+    }
+
+    @Test
     fun `valve endpoints`() = withApi { client ->
         assertEquals(
             listOf<ValveCandidateDto>(),
@@ -257,10 +366,17 @@ class ApiTest {
         assertEquals(22.0, client.call("PUT", ApiRoutes.valveTarget(VALVE), """{"celsius":22}""").decode(ValveDto.serializer()).status?.targetCelsius)
         assertEquals(true, client.call("POST", ApiRoutes.valveBoost(VALVE), "{}").decode(ValveDto.serializer()).status?.boostActive)
         assertEquals(false, client.call("DELETE", ApiRoutes.valveBoost(VALVE)).decode(ValveDto.serializer()).status?.boostActive)
+        val staged = client.call("PUT", ApiRoutes.valveStage(VALVE), """{"stage":3}""").decode(ValveDto.serializer())
+        assertEquals(35, staged.status?.minValvePercent)
+        assertEquals(4.0, staged.status?.targetCelsius)
+        assertEquals(HttpStatusCode.BadRequest, client.call("PUT", ApiRoutes.valveStage(VALVE), """{"stage":6}""").status)
         assertEquals(40, client.call("PUT", ApiRoutes.valvePosition(VALVE), """{"percent":40}""").decode(ValveDto.serializer()).status?.valvePercent)
         assertEquals(HttpStatusCode.BadRequest, client.call("PUT", ApiRoutes.valvePosition(VALVE), """{"percent":150}""").status)
         assertEquals(HttpStatusCode.OK, client.call("PUT", ApiRoutes.valveLock(VALVE), """{"locked":true}""").status)
         assertEquals(HttpStatusCode.OK, client.call("DELETE", ApiRoutes.valvePosition(VALVE)).status)
+        assertEquals(HttpStatusCode.OK, client.call("POST", ApiRoutes.valveCalibrate(VALVE)).status)
+        assertEquals(1, radio.device.calibrations)
+        assertEquals(HttpStatusCode.NotFound, client.call("POST", ApiRoutes.valveCalibrate("11:22:33:44:55:66")).status)
         assertEquals(0.0, client.call("GET", ApiRoutes.valveOffset(VALVE)).decode(ValveDto.serializer()).temperatureOffset)
         assertEquals(-1.5, client.call("PUT", ApiRoutes.valveOffset(VALVE), """{"offsetCelsius":-1.5}""").decode(ValveDto.serializer()).temperatureOffset)
         assertEquals(HttpStatusCode.BadRequest, client.call("PUT", ApiRoutes.valveOffset(VALVE), """{"offsetCelsius":-30}""").status)

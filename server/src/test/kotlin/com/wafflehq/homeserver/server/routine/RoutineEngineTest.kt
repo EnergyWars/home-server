@@ -1,5 +1,6 @@
 package com.wafflehq.homeserver.server.routine
 
+import com.wafflehq.homeserver.shared.routine.ValveStageAction
 import com.wafflehq.homeserver.server.events.EventBus
 import com.wafflehq.homeserver.server.events.HomeEvent
 import com.wafflehq.homeserver.server.hue.HueApiFactory
@@ -8,6 +9,8 @@ import com.wafflehq.homeserver.core.hue.HueHttpClientFactory
 import com.wafflehq.homeserver.core.hue.HuePairingClient
 import com.wafflehq.homeserver.server.hue.HueService
 import com.wafflehq.homeserver.server.persistence.RoutineRepository
+import com.wafflehq.homeserver.server.persistence.SensorRepository
+import com.wafflehq.homeserver.server.sensor.SensorService
 import com.wafflehq.homeserver.server.persistence.SettingsRepository
 import com.wafflehq.homeserver.server.persistence.StoredBridge
 import com.wafflehq.homeserver.server.persistence.StoredValve
@@ -28,6 +31,17 @@ import com.wafflehq.homeserver.shared.model.GroupKind
 import com.wafflehq.homeserver.shared.model.MotionSensorDto
 import com.wafflehq.homeserver.shared.model.ServerSettingsDto
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
+import com.wafflehq.homeserver.shared.model.Brightness
+import com.wafflehq.homeserver.shared.model.SensorDto
+import com.wafflehq.homeserver.shared.model.SensorKind
+import com.wafflehq.homeserver.shared.model.SensorReadingDto
+import com.wafflehq.homeserver.shared.heating.ConditionResult
+import com.wafflehq.homeserver.shared.routine.BrightnessCondition
+import com.wafflehq.homeserver.shared.routine.BrightnessTrigger
+import com.wafflehq.homeserver.shared.routine.ContactCondition
+import com.wafflehq.homeserver.shared.routine.ContactTrigger
+import com.wafflehq.homeserver.shared.routine.HumidityCondition
+import com.wafflehq.homeserver.shared.routine.HumidityTrigger
 import com.wafflehq.homeserver.shared.routine.ActionDto
 import com.wafflehq.homeserver.shared.routine.ButtonTrigger
 import com.wafflehq.homeserver.shared.routine.Comparison
@@ -95,6 +109,10 @@ class FakeState(var snapshot: HomeSnapshotDto = HomeSnapshotDto(), val valves: M
     override suspend fun snapshot(): HomeSnapshotDto = snapshot
 
     override fun valveStatus(address: String): ValveStatusDto? = valves[address]
+
+    val sensors = mutableMapOf<String, SensorDto>()
+
+    override fun sensor(address: String): SensorDto? = sensors[address]
 }
 
 private val BERLIN: ZoneId = ZoneId.of("Europe/Berlin")
@@ -135,6 +153,61 @@ class RoutineEngineTest {
     }
 
     private fun at(hour: Int, minute: Int, day: Int = 7) = ZonedDateTime.of(2026, 12, day, hour, minute, 0, 0, BERLIN)
+
+    @Test
+    fun `contact humidity and brightness triggers run routines`() = runTest {
+        val h = harness()
+        h.engine.start(backgroundScope)
+        runCurrent()
+        h.add(listOf(ContactTrigger("c1", true)))
+        h.add(listOf(ContactTrigger("c1", true, 5)), actions = listOf(off))
+        h.add(listOf(HumidityTrigger("h1", Comparison.ABOVE, 70)))
+        h.add(listOf(BrightnessTrigger("h1", Brightness.DARK)))
+        bus.publish(HomeEvent.ContactChanged("C1", "Window", true, ORIGIN))
+        runCurrent()
+        assertEquals(listOf<ActionDto>(on), executor.executed)
+        advanceTimeBy(4 * 60_000L)
+        bus.publish(HomeEvent.ContactChanged("c1", "Window", false, ORIGIN))
+        runCurrent()
+        advanceTimeBy(5 * 60_000L)
+        assertEquals(1, executor.executed.size)
+        bus.publish(HomeEvent.ContactChanged("c1", "Window", true, ORIGIN))
+        runCurrent()
+        advanceTimeBy(5 * 60_000L + 1)
+        assertEquals(listOf<ActionDto>(on, on, off), executor.executed)
+        bus.publish(HomeEvent.HumidityChanged("h1", "Bath", 75, ORIGIN))
+        bus.publish(HomeEvent.HumidityChanged("h1", "Bath", 80, ORIGIN))
+        bus.publish(HomeEvent.BrightnessChanged("h1", "Bath", Brightness.DARK, ORIGIN))
+        bus.publish(HomeEvent.BrightnessChanged("h1", "Bath", Brightness.BRIGHT, ORIGIN))
+        runCurrent()
+        assertEquals(5, executor.executed.size)
+    }
+
+    @Test
+    fun `sensor conditions use sensor readings and report unknown values`() = runTest {
+        val evaluator = ConditionEvaluator(state, SunSchedule(settings), MutableTime(ORIGIN))
+        state.sensors["s"] = SensorDto(
+            "s", "S", SensorKind.CLIMATE,
+            SensorReadingDto(
+                contactOpen = true, motion = true, brightness = Brightness.DARK, temperature = 19.0, humidity = 65, lux = 12.0,
+            ),
+            stale = false,
+        )
+        val met = listOf(
+            ContactCondition("s", true),
+            HumidityCondition("s", Comparison.ABOVE, 60),
+            BrightnessCondition("s", Brightness.DARK),
+            TemperatureCondition(TemperatureSource.BLE_SENSOR, "s", Comparison.BELOW, 20.0),
+            MotionStateCondition("s", true),
+            LightLevelCondition("s", Comparison.BELOW, 20.0),
+        )
+        assertTrue(evaluator.allMet(met))
+        assertEquals(ConditionResult.NOT_MET, evaluator.result(ContactCondition("s", false)))
+        assertEquals(ConditionResult.UNKNOWN, evaluator.result(ContactCondition("other", true)))
+        state.sensors["s"] = state.sensors.getValue("s").copy(stale = true)
+        assertEquals(ConditionResult.UNKNOWN, evaluator.result(ContactCondition("s", true)))
+        assertEquals(ConditionResult.UNKNOWN, evaluator.result(ContactCondition("s", false)))
+    }
 
     @Test
     fun `motion trigger runs actions and records result`() = runTest {
@@ -468,9 +541,15 @@ class HomeActionExecutorTest {
         assertEquals(true, radio.device.childLock)
         executor.execute(ValveThermostatAction("AA:BB:CC:DD:EE:FF"))
         assertEquals(true, radio.device.thermostatEnabled)
+        executor.execute(ValveStageAction("AA:BB:CC:DD:EE:FF", 2))
+        assertEquals(25, radio.device.minPosition)
+        assertEquals(4.0, radio.device.target)
+        executor.execute(ValveTargetAction("AA:BB:CC:DD:EE:FF", 19.0))
+        assertEquals(0, radio.device.minPosition)
         assertEquals(listOf("light", "grouped_light", "scene", "motion"), api.puts.map { it.first })
         assertEquals(19.0, radio.device.target)
-        val live = LiveHomeState(hue, valves)
+        val live = LiveHomeState(hue, valves, SensorService(radio, SensorRepository(db, time), bus, time))
+        assertNull(live.sensor("aa:bb:cc:dd:ee:ff"))
         assertEquals(2, live.snapshot().lights.size)
         assertEquals(20.5, live.valveStatus("aa:bb:cc:dd:ee:ff")?.currentCelsius)
         hue.stop()

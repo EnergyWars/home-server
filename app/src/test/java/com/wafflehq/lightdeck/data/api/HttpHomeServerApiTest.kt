@@ -1,5 +1,8 @@
 package com.wafflehq.lightdeck.data.api
 
+import com.wafflehq.homeserver.shared.model.HistoryResolution
+import com.wafflehq.homeserver.shared.model.LightHistoryReportDto
+import com.wafflehq.homeserver.shared.model.ValveHistoryReportDto
 import com.wafflehq.lightdeck.data.connection.ServerConnection
 import com.wafflehq.homeserver.shared.model.EventSource
 import com.wafflehq.homeserver.shared.model.LightCommandDto
@@ -128,7 +131,7 @@ class HttpHomeServerApiTest {
         reply(valve, ServerTestData.valve)
         reply(valve, ServerTestData.valve)
         reply()
-        repeat(6) { reply(valve, ServerTestData.valve) }
+        repeat(8) { reply(valve, ServerTestData.valve) }
         val address = ServerTestData.VALVE_ADDRESS
 
         assertEquals(listOf(ServerTestData.valve), api.valves())
@@ -142,19 +145,23 @@ class HttpHomeServerApiTest {
         api.stopBoost(address)
         api.readOffset(address)
         api.setOffset(address, -1.0)
+        api.calibrateValve(address)
+        api.setValveStage(address, 3)
 
         val encoded = "AA:BB:CC:DD:EE:01"
         val expected = listOf(
             "GET /api/v1/valves", "POST /api/v1/valves/scan", "POST /api/v1/valves", "PATCH /api/v1/valves/$encoded",
             "DELETE /api/v1/valves/$encoded", "POST /api/v1/valves/$encoded/refresh", "PUT /api/v1/valves/$encoded/target",
             "POST /api/v1/valves/$encoded/boost", "DELETE /api/v1/valves/$encoded/boost", "GET /api/v1/valves/$encoded/offset",
-            "PUT /api/v1/valves/$encoded/offset",
+            "PUT /api/v1/valves/$encoded/offset", "POST /api/v1/valves/$encoded/calibrate",
+            "PUT /api/v1/valves/$encoded/stage",
         )
         val requests = expected.map { taken() }
         assertEquals(expected, requests.map { "${it.method} ${it.path()}" })
         assertTrue(requests[6].text().contains("21.5"))
         assertTrue(requests[7].text().contains("600"))
         assertTrue(requests[10].text().contains("-1.0"))
+        assertTrue(requests[12].text().contains("\"stage\":3"))
     }
 
     @Test
@@ -193,6 +200,18 @@ class HttpHomeServerApiTest {
 
         assertEquals("/api/v1/events?limit=50", taken().path())
         assertEquals("/api/v1/events?limit=20&before=10&source=valve", taken().path())
+    }
+
+    @Test
+    fun `history endpoints send range and resolution`() = runTest {
+        reply(ApiJson.encodeToString(LightHistoryReportDto.serializer(), ServerTestData.lightHistory))
+        reply(ApiJson.encodeToString(ValveHistoryReportDto.serializer(), ServerTestData.valveHistory))
+
+        assertEquals(ServerTestData.lightHistory, api.lightHistory(1, 2, HistoryResolution.HOUR))
+        assertEquals(ServerTestData.valveHistory, api.valveHistory(3, 4, HistoryResolution.DAY))
+
+        assertEquals("/api/v1/history/lights?from=1&to=2&resolution=hour", taken().path())
+        assertEquals("/api/v1/history/valves?from=3&to=4&resolution=day", taken().path())
     }
 
     @Test

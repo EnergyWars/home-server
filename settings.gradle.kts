@@ -35,6 +35,7 @@ listOf(
     "backupcore",
     "settings",
     "gemini",
+    "quickpicker",
     "astronomy",
 ).forEach { module ->
     include(":lib:$module")

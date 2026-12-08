@@ -3,6 +3,7 @@ package com.wafflehq.lightdeck.data.repository
 import com.wafflehq.homeserver.shared.model.HomeSnapshotDto
 import com.wafflehq.homeserver.shared.model.LightCommandDto
 import com.wafflehq.homeserver.shared.model.MotionSensorSettingsDto
+import com.wafflehq.homeserver.shared.model.SensorDto
 import com.wafflehq.homeserver.shared.model.ServerStatusDto
 import com.wafflehq.homeserver.shared.model.ValveDto
 import com.wafflehq.lightdeck.data.api.HomeServerApi
@@ -19,6 +20,7 @@ data class HomeData(
     val status: ServerStatusDto? = null,
     val snapshot: HomeSnapshotDto? = null,
     val valves: List<ValveDto>? = null,
+    val sensors: List<SensorDto> = emptyList(),
 )
 
 class HomeDataRepository(
@@ -29,11 +31,14 @@ class HomeDataRepository(
 ) {
     private val status = MutableStateFlow<ServerStatusDto?>(null)
 
-    val data: StateFlow<HomeData> = combine(home.state, directory.thermostats, status) { state, thermostats, status ->
+    private val sensors = MutableStateFlow<List<SensorDto>>(emptyList())
+
+    val data: StateFlow<HomeData> = combine(home.state, directory.thermostats, status, sensors) { state, thermostats, status, sensors ->
         HomeData(
             status = status,
             snapshot = (state as? HomeState.Ready)?.snapshot?.details,
             valves = thermostats.mapNotNull { it.serverValve },
+            sensors = sensors,
         )
     }.stateIn(scope, SharingStarted.Eagerly, HomeData())
 
@@ -43,8 +48,17 @@ class HomeDataRepository(
         } catch (_: ServerException) {
             null
         }
+        refreshSensors()
         home.refresh(userInitiated = true)
         directory.refresh()
+    }
+
+    suspend fun refreshSensors() {
+        sensors.value = try {
+            if (status.value == null) emptyList() else api.sensors()
+        } catch (_: ServerException) {
+            emptyList()
+        }
     }
 
     suspend fun tryRefreshAll(): Boolean {
@@ -62,5 +76,6 @@ class HomeDataRepository(
 
     fun clear() {
         status.value = null
+        sensors.value = emptyList()
     }
 }

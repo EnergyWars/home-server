@@ -1,5 +1,14 @@
 package com.wafflehq.lightdeck.domain.routine
 
+import com.wafflehq.homeserver.shared.model.Brightness
+import com.wafflehq.homeserver.shared.routine.ContactTrigger
+import com.wafflehq.homeserver.shared.routine.HumidityTrigger
+import com.wafflehq.homeserver.shared.routine.BrightnessTrigger
+import com.wafflehq.homeserver.shared.routine.ContactCondition
+import com.wafflehq.homeserver.shared.routine.HumidityCondition
+import com.wafflehq.homeserver.shared.routine.BrightnessCondition
+import com.wafflehq.homeserver.shared.model.HeatingStage
+import com.wafflehq.homeserver.shared.routine.ValveStageAction
 import com.wafflehq.lightdeck.R
 import com.wafflehq.homeserver.shared.model.LightCommandDto
 import com.wafflehq.homeserver.shared.model.ValveLimits
@@ -55,6 +64,8 @@ object RoutineTemplates {
 
     private fun first(refs: RoutineReferences, kind: RefKind): String = refs.options(kind).firstOrNull()?.id.orEmpty()
 
+    private const val DEFAULT_HUMIDITY = 60
+
     val triggers: List<ItemType<TriggerDto>> = listOf(
         ItemType(TimeTrigger::class, R.string.trigger_time) { TimeTrigger(DEFAULT_TIME) },
         ItemType(SunTrigger::class, R.string.trigger_sun) { SunTrigger(SunEvent.SUNSET) },
@@ -71,6 +82,13 @@ object RoutineTemplates {
         ItemType(LightStateTrigger::class, R.string.trigger_light_state) {
             LightStateTrigger(TargetType.GROUP, first(it, RefKind.GROUP), true)
         },
+        ItemType(ContactTrigger::class, R.string.trigger_contact) { ContactTrigger(first(it, RefKind.CONTACT), open = true) },
+        ItemType(HumidityTrigger::class, R.string.trigger_humidity) {
+            HumidityTrigger(first(it, RefKind.HUMIDITY), Comparison.ABOVE, DEFAULT_HUMIDITY)
+        },
+        ItemType(BrightnessTrigger::class, R.string.trigger_brightness) {
+            BrightnessTrigger(first(it, RefKind.BRIGHTNESS), Brightness.DARK)
+        },
     )
 
     val conditions: List<ItemType<ConditionDto>> = listOf(
@@ -86,6 +104,13 @@ object RoutineTemplates {
         ItemType(MotionStateCondition::class, R.string.condition_motion_state) { MotionStateCondition(first(it, RefKind.MOTION), true) },
         ItemType(TemperatureCondition::class, R.string.condition_temperature) {
             TemperatureCondition(TemperatureSource.VALVE, first(it, RefKind.VALVE), Comparison.BELOW, DEFAULT_CELSIUS)
+        },
+        ItemType(ContactCondition::class, R.string.condition_contact) { ContactCondition(first(it, RefKind.CONTACT), open = true) },
+        ItemType(HumidityCondition::class, R.string.condition_humidity) {
+            HumidityCondition(first(it, RefKind.HUMIDITY), Comparison.ABOVE, DEFAULT_HUMIDITY)
+        },
+        ItemType(BrightnessCondition::class, R.string.condition_brightness) {
+            BrightnessCondition(first(it, RefKind.BRIGHTNESS), Brightness.DARK)
         },
     )
 
@@ -104,7 +129,10 @@ object RoutineTemplates {
         },
         ItemType(ValveThermostatAction::class, R.string.action_valve_thermostat) { ValveThermostatAction(first(it, RefKind.VALVE)) },
         ItemType(ValveLockAction::class, R.string.action_valve_lock) { ValveLockAction(first(it, RefKind.VALVE), true) },
-        ItemType(MotionSensorAction::class, R.string.action_motion_sensor) { MotionSensorAction(first(it, RefKind.MOTION), false) },
+        ItemType(ValveStageAction::class, R.string.action_valve_stage) {
+            ValveStageAction(first(it, RefKind.VALVE), HeatingStage.THREE.level)
+        },
+        ItemType(MotionSensorAction::class, R.string.action_motion_sensor) { MotionSensorAction(first(it, RefKind.HUE_MOTION), false) },
         ItemType(DelayAction::class, R.string.action_delay) { DelayAction(DEFAULT_DELAY) },
     )
 
