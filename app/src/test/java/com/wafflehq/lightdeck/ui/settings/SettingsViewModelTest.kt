@@ -36,16 +36,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `poll interval starts with the default and follows the selection`() = runTest {
-        val viewModel = viewModel()
-        assertEquals(SettingsRepository.POLL_INTERVAL_DEFAULT, viewModel.pollIntervalSeconds.first())
-
-        viewModel.onPollIntervalSelected(30)
-
-        assertEquals(30, viewModel.pollIntervalSeconds.first { it == 30 })
-    }
-
-    @Test
     fun `top bar settings start with defaults`() = runTest {
         assertEquals(TopBarCollapseSettings(), viewModel().topBarSettings.first())
     }

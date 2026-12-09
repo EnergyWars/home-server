@@ -8,6 +8,7 @@ import com.wafflehq.homeserver.core.valve.ValveCandidates
 import com.wafflehq.homeserver.core.valve.ValveError
 import com.wafflehq.homeserver.core.valve.ValveException
 import com.wafflehq.homeserver.server.TimeSource
+import com.wafflehq.homeserver.core.valve.ClockTime
 import com.wafflehq.homeserver.server.events.EventBus
 import com.wafflehq.homeserver.server.events.HomeEvent
 import com.wafflehq.homeserver.server.history.ValveSampleSink
@@ -66,6 +67,8 @@ class ValveService(
     private var poller: Job? = null
 
     @Volatile var guard: HeatingGuard = HeatingGuard.Open
+
+    @Volatile var roomTemperature: (String) -> Double? = { null }
 
     private data class ValveState(
         val status: ValveStatusDto? = null,
@@ -179,6 +182,9 @@ class ValveService(
         heating(address, HeatingRequest.ResumeThermostat) { client.resumeThermostat(it) }
 
     suspend fun calibrate(address: String): ValveDto = heating(address, HeatingRequest.Calibrate) { client.calibrate(it) }
+
+    suspend fun syncClock(address: String): ValveDto =
+        command(address) { client.setClock(it, ClockTime.of(time.now(), time.zone)) }
 
     suspend fun setChildLock(address: String, locked: Boolean): ValveDto {
         val valve = require(address)
@@ -317,6 +323,7 @@ class ValveService(
             lastError = state?.error,
             lockedBy = guard.lockedBy(address),
             externalSensor = externalSensor,
+            externalCelsius = externalSensor?.let(roomTemperature),
         )
     }
 

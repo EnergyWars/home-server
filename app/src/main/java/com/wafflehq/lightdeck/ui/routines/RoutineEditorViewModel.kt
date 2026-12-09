@@ -10,6 +10,7 @@ import com.wafflehq.lightdeck.domain.routine.RoutineAiGenerator
 import com.wafflehq.lightdeck.domain.routine.RoutineReferences
 import com.wafflehq.homeserver.shared.routine.ActionDto
 import com.wafflehq.homeserver.shared.routine.ConditionDto
+import com.wafflehq.homeserver.shared.routine.RoutineBranchDto
 import com.wafflehq.homeserver.shared.routine.RoutineDto
 import com.wafflehq.homeserver.shared.routine.RoutineIssue
 import com.wafflehq.homeserver.shared.routine.RoutineValidator
@@ -92,6 +93,24 @@ class RoutineEditorViewModel @Inject constructor(
         }
     }
 
+    fun addBranch() = edit { it.copy(branches = it.branches + RoutineBranchDto()) }
+
+    fun removeBranch(branch: Int) = edit { it.copy(branches = it.branches.without(branch - 1)) }
+
+    fun putBranchTrigger(branch: Int, index: Int?, trigger: TriggerDto) =
+        editBranch(branch) { it.copy(triggers = it.triggers.put(index, trigger)) }
+
+    fun putBranchCondition(branch: Int, index: Int?, condition: ConditionDto) =
+        editBranch(branch) { it.copy(conditions = it.conditions.put(index, condition)) }
+
+    fun removeBranchItem(branch: Int, section: Section, index: Int) = editBranch(branch) {
+        when (section) {
+            Section.TRIGGER -> it.copy(triggers = it.triggers.without(index))
+            Section.CONDITION -> it.copy(conditions = it.conditions.without(index))
+            Section.ACTION -> it
+        }
+    }
+
     fun move(index: Int, offset: Int) = edit { routine ->
         val target = index + offset
         if (target !in routine.actions.indices || index !in routine.actions.indices) return@edit routine
@@ -138,6 +157,11 @@ class RoutineEditorViewModel @Inject constructor(
             val routine = transform(current.routine)
             current.copy(routine = routine, issues = if (current.issues.isEmpty()) emptyList() else RoutineValidator.validate(routine))
         }
+    }
+
+    private fun editBranch(branch: Int, transform: (RoutineBranchDto) -> RoutineBranchDto) = edit { routine ->
+        val current = routine.branches.getOrNull(branch - 1) ?: return@edit routine
+        routine.copy(branches = routine.branches.put(branch - 1, transform(current)))
     }
 
     private fun <T> List<T>.put(index: Int?, item: T): List<T> =

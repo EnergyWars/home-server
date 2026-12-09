@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -32,9 +33,11 @@ import com.wafflehq.lightdeck.ui.components.ErrorBanner
 import com.wafflehq.lightdeck.ui.components.PageScaffold
 import com.wafflehq.lightdeck.ui.components.Shell
 import com.wafflehq.lightdeck.ui.statistics.BarChart
+import com.wafflehq.lightdeck.ui.statistics.LineChart
 import com.wafflehq.lightdeck.ui.statistics.ShareBar
 import com.wafflehq.lightdeck.ui.statistics.StatisticsRange
 import com.wafflehq.lightdeck.ui.statistics.formatDuration
+import com.wafflehq.lightdeck.ui.theme.temperatureColors
 import com.wafflehq.lib.uicore.components.AppCard
 import com.wafflehq.lib.uicore.components.AppFilterChip
 import com.wafflehq.lib.uicore.theme.AppSpacing
@@ -150,6 +153,8 @@ private fun LightUsageCard(report: LightHistoryReportDto, zone: ZoneId) {
             description = stringResource(R.string.statistics_chart_description, title),
             startLabel = bucketLabel(report.bucketStarts.firstOrNull(), report.resolution, zone),
             endLabel = bucketLabel(report.bucketStarts.lastOrNull(), report.resolution, zone),
+            labels = report.bucketStarts.map { bucketLabel(it, report.resolution, zone) },
+            valueText = { formatDuration(it) },
         )
     }
 }
@@ -181,6 +186,8 @@ private fun ValveChart(valve: ValveHistoryDto, report: ValveHistoryReportDto, zo
                 startLabel = bucketLabel(report.bucketStarts.firstOrNull(), report.resolution, zone),
                 endLabel = bucketLabel(report.bucketStarts.lastOrNull(), report.resolution, zone),
                 maxValue = FULL_PERCENT,
+                labels = report.bucketStarts.map { bucketLabel(it, report.resolution, zone) },
+                valueText = { stringResource(R.string.chart_percent, it.toInt()) },
             )
         }
     }
@@ -192,8 +199,7 @@ private fun SensorHistoryCard(report: SensorHistoryReportDto, zone: ZoneId) {
         report.sensors.forEach { sensor ->
             Column(modifier = Modifier.testTag("history_sensor_${sensor.address}"), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                 Text(sensor.name, style = MaterialTheme.typography.titleSmall)
-                val start = bucketLabel(report.bucketStarts.firstOrNull(), report.resolution, zone)
-                val end = bucketLabel(report.bucketStarts.lastOrNull(), report.resolution, zone)
+                val labels = report.bucketStarts.map { bucketLabel(it, report.resolution, zone) }
                 if (sensor.kind == SensorKind.CONTACT) {
                     HintText(
                         stringResource(R.string.history_sensor_open_summary, sensor.openings, formatDuration(sensor.bucketOpenMillis.sum())),
@@ -201,12 +207,17 @@ private fun SensorHistoryCard(report: SensorHistoryReportDto, zone: ZoneId) {
                     BarChart(
                         values = sensor.bucketOpenMillis,
                         description = stringResource(R.string.statistics_chart_description, sensor.name),
-                        startLabel = start,
-                        endLabel = end,
+                        startLabel = labels.firstOrNull().orEmpty(),
+                        endLabel = labels.lastOrNull().orEmpty(),
+                        labels = labels,
+                        valueText = { formatDuration(it) },
                     )
                 } else {
-                    ClimateSeries(sensor.name, sensor.bucketTemperature, R.string.history_sensor_temperature, start, end)
-                    ClimateSeries(sensor.name, sensor.bucketHumidity, R.string.history_sensor_humidity, start, end)
+                    val colors = temperatureColors()
+                    ClimateSeries(sensor.name, sensor.bucketTemperature, R.string.history_sensor_temperature, R.string.chart_celsius, labels) {
+                        colors.of(it)
+                    }
+                    ClimateSeries(sensor.name, sensor.bucketHumidity, R.string.history_sensor_humidity, R.string.chart_humidity, labels)
                 }
             }
         }
@@ -214,7 +225,14 @@ private fun SensorHistoryCard(report: SensorHistoryReportDto, zone: ZoneId) {
 }
 
 @Composable
-private fun ClimateSeries(name: String, values: List<Double?>, summaryRes: Int, startLabel: String, endLabel: String) {
+private fun ClimateSeries(
+    name: String,
+    values: List<Double?>,
+    summaryRes: Int,
+    valueRes: Int,
+    labels: List<String>,
+    colorOf: ((Double) -> Color)? = null,
+) {
     val known = values.filterNotNull()
     if (known.isEmpty()) {
         HintText(stringResource(R.string.history_valve_no_data))
@@ -222,15 +240,14 @@ private fun ClimateSeries(name: String, values: List<Double?>, summaryRes: Int, 
     }
     val summary = stringResource(summaryRes, known.min(), known.average(), known.max())
     HintText(summary)
-    BarChart(
-        values = values.map { ((it ?: 0.0) * TENTHS).roundToLong().coerceAtLeast(0L) },
+    LineChart(
+        values = values,
+        labels = labels,
         description = stringResource(R.string.statistics_chart_description, name) + " " + summary,
-        startLabel = startLabel,
-        endLabel = endLabel,
+        valueText = { stringResource(valueRes, it) },
+        colorOf = colorOf,
     )
 }
-
-private const val TENTHS = 10
 
 fun rangeLabel(range: StatisticsRange): Int = when (range) {
     StatisticsRange.DAY -> R.string.statistics_range_day

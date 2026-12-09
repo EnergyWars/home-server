@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Thermostat
@@ -97,6 +98,8 @@ data class HeatingActions(
     val onSelect: (String) -> Unit = {},
     val onRename: (String) -> Unit = {},
     val onExternalSensor: (String?) -> Unit = {},
+    val onPairPhone: () -> Unit = {},
+    val onSyncClock: () -> Unit = {},
 )
 
 @Composable
@@ -118,26 +121,29 @@ fun HeatingRoute(
     )
 }
 
+private enum class AfterGrant { REFRESH, SEARCH, PAIR_PHONE }
+
 @Composable
 fun rememberHeatingActions(viewModel: HeatingViewModel): HeatingActions {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var searchAfterGrant by rememberSaveable { mutableStateOf(false) }
+    var afterGrant by rememberSaveable { mutableStateOf(AfterGrant.REFRESH) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         when {
             results.isEmpty() || results.values.any { !it } -> viewModel.permissionDenied()
-            searchAfterGrant -> viewModel.startSearch()
+            afterGrant == AfterGrant.SEARCH -> viewModel.startSearch()
+            afterGrant == AfterGrant.PAIR_PHONE -> viewModel.pairPhone()
             else -> viewModel.refresh()
         }
     }
-    val requestPermission: (Boolean) -> Unit = { search ->
-        searchAfterGrant = search
+    val requestPermission: (AfterGrant) -> Unit = { next ->
+        afterGrant = next
         permissionLauncher.launch(TrvPermissions.required().toTypedArray())
     }
     LaunchedEffect(lifecycleOwner, viewModel) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.watch() }
     }
     return HeatingActions(
-        onSearch = { if (viewModel.uiState.value.usesServer) viewModel.startSearch() else requestPermission(true) },
+        onSearch = { if (viewModel.uiState.value.usesServer) viewModel.startSearch() else requestPermission(AfterGrant.SEARCH) },
         onStopSearch = viewModel::stopSearch,
         onPair = viewModel::pair,
         onRefresh = viewModel::refresh,
@@ -146,13 +152,17 @@ fun rememberHeatingActions(viewModel: HeatingViewModel): HeatingActions {
         onBoost = viewModel::toggleBoost,
         onStage = viewModel::selectStage,
         onRemove = viewModel::remove,
-        onGrantPermission = { requestPermission(viewModel.uiState.value.device == null) },
+        onGrantPermission = {
+            requestPermission(if (viewModel.uiState.value.device == null) AfterGrant.SEARCH else AfterGrant.REFRESH)
+        },
+        onPairPhone = { requestPermission(AfterGrant.PAIR_PHONE) },
         onLoadCalibration = viewModel::loadCalibration,
         onSetTemperatureOffset = viewModel::setTemperatureOffset,
         onCalibrateValve = viewModel::calibrateValve,
         onSelect = viewModel::select,
         onRename = viewModel::rename,
         onExternalSensor = viewModel::setExternalSensor,
+        onSyncClock = viewModel::syncClock,
     )
 }
 
@@ -341,6 +351,7 @@ private fun ThermostatContent(state: HeatingUiState, actions: HeatingActions, on
     var renaming by rememberSaveable { mutableStateOf(false) }
     ThermostatControls(state, actions)
     state.selected?.let { RouteHint(it) }
+    PhonePairing(state, actions.onPairPhone)
     RoomSensorChoice(state, actions.onExternalSensor)
     BigActionButton(
         text = stringResource(R.string.heating_rename),
@@ -381,6 +392,23 @@ private fun ThermostatContent(state: HeatingUiState, actions: HeatingActions, on
         )
     }
     ValveCalibrationAction(state, actions.onCalibrateValve)
+    BigActionButton(
+        text = stringResource(R.string.heating_clock_sync),
+        icon = Icons.Outlined.Schedule,
+        role = AppButtonRole.Neutral,
+        variant = AppButtonVariant.Tonal,
+        onClick = actions.onSyncClock,
+        enabled = !state.busy,
+        modifier = Modifier.fillMaxWidth().testTag(HEATING_CLOCK_TAG),
+    )
+    if (state.clockSynced) {
+        AppBanner(
+            text = stringResource(R.string.heating_clock_synced),
+            role = AppBannerRole.Primary,
+            variant = AppBannerVariant.Card,
+            icon = Icons.Outlined.Schedule,
+        )
+    }
     BigActionButton(
         text = stringResource(R.string.heating_add),
         icon = Icons.Outlined.Add,
@@ -427,9 +455,63 @@ private fun ThermostatContent(state: HeatingUiState, actions: HeatingActions, on
 }
 
 @Composable
+private fun PhonePairing(state: HeatingUiState, onPair: () -> Unit) {
+    var explaining by rememberSaveable { mutableStateOf(false) }
+    if (!state.canPairPhone) return
+    if (state.pairingAddress != null) {
+        Text(stringResource(R.string.heating_pairing), style = MaterialTheme.typography.bodyMedium)
+        AppLinearProgress(modifier = Modifier.fillMaxWidth().testTag(HEATING_PROGRESS_TAG))
+        return
+    }
+    BigActionButton(
+        text = stringResource(R.string.heating_pair_phone),
+        icon = Icons.Outlined.Bluetooth,
+        role = AppButtonRole.Primary,
+        variant = AppButtonVariant.Tonal,
+        onClick = { explaining = true },
+        modifier = Modifier.fillMaxWidth().testTag(HEATING_PAIR_PHONE_TAG),
+    )
+    if (explaining) {
+        AppDialog(
+            onDismissRequest = { explaining = false },
+            title = { Text(stringResource(R.string.heating_pair_phone)) },
+            text = { Text(stringResource(R.string.heating_pair_phone_steps)) },
+            confirmButton = {
+                AppButton(
+                    text = stringResource(R.string.heating_pair),
+                    role = AppButtonRole.Primary,
+                    variant = AppButtonVariant.Tonal,
+                    onClick = {
+                        explaining = false
+                        onPair()
+                    },
+                    modifier = Modifier.testTag(HEATING_PAIR_PHONE_CONFIRM_TAG),
+                )
+            },
+            dismissButton = {
+                AppButton(
+                    text = stringResource(R.string.action_cancel),
+                    role = AppButtonRole.Neutral,
+                    variant = AppButtonVariant.Text,
+                    onClick = { explaining = false },
+                )
+            },
+        )
+    }
+}
+
+@Composable
 private fun RoomSensorChoice(state: HeatingUiState, onSelect: (String?) -> Unit) {
     if (state.selected?.serverValve == null) return
-    if (state.roomSensors.isEmpty() && state.externalSensor == null) return
+    if (state.roomSensors.isEmpty() && state.externalSensor == null) {
+        Text(
+            text = stringResource(R.string.heating_room_sensor_none),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(HEATING_ROOM_SENSOR_HINT_TAG),
+        )
+        return
+    }
     val current = state.externalSensor
     val options = listOf<String?>(null) + (state.roomSensors.map { it.address } + listOfNotNull(current)).distinct()
     ChoiceField(
@@ -472,6 +554,10 @@ internal fun ThermostatControls(state: HeatingUiState, actions: HeatingActions) 
             }
             ModePills(state)
             SetPoint(state)
+            Text(
+                text = stringResource(R.string.heating_effective, temperatureText(state.effectiveCelsius)),
+                style = MaterialTheme.typography.titleSmall,
+            )
             Text(
                 text = stringResource(R.string.heating_current, temperatureText(status?.currentCelsius)),
                 style = MaterialTheme.typography.bodyMedium,
@@ -722,6 +808,10 @@ fun ValveIssue.messageRes(): Int = when (this) {
 const val HEATING_LOCK_TAG = "heating_lock"
 const val HEATING_BOOST_TAG = "heating_boost"
 const val HEATING_ROOM_SENSOR_TAG = "heating_room_sensor"
+const val HEATING_ROOM_SENSOR_HINT_TAG = "heating_room_sensor_hint"
+const val HEATING_CLOCK_TAG = "heating_clock"
+const val HEATING_PAIR_PHONE_TAG = "heating_pair_phone"
+const val HEATING_PAIR_PHONE_CONFIRM_TAG = "heating_pair_phone_confirm"
 
 fun heatingPairTag(address: String) = "heating_pair_$address"
 

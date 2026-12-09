@@ -36,9 +36,15 @@ class HeatingWidgetStore(private val dataStore: DataStore<Preferences>) {
             val minimum = status.minValvePercent
             if (minimum == null) prefs.remove(MinValveKey) else prefs[MinValveKey] = minimum
             prefs[ThermostatEnabledKey] = status.thermostatEnabled
+            val valve = status.valvePercent
+            if (valve == null) prefs.remove(ValvePercentKey) else prefs[ValvePercentKey] = valve
             prefs[UpdatedAtKey] = now
             prefs.remove(FailureKey)
         }
+    }
+
+    suspend fun recordRoomTemperature(celsius: Double?) {
+        dataStore.edit { it.setOrRemove(RoomKey, celsius) }
     }
 
     suspend fun recordFailure(error: ValveError) {
@@ -49,7 +55,16 @@ class HeatingWidgetStore(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[BatteryKey] = percent }
     }
 
-    suspend fun requestTarget(celsius: Double): Long = request { it[PendingTargetKey] = celsius }
+    suspend fun requestTarget(celsius: Double): Long = request {
+        it.remove(PendingStageKey)
+        it[PendingTargetKey] = celsius
+    }
+
+    suspend fun requestStage(level: Int): Long = request {
+        it.remove(PendingTargetKey)
+        it.remove(PendingBoostKey)
+        it[PendingStageKey] = level
+    }
 
     suspend fun requestBoost(active: Boolean): Long = request { it[PendingBoostKey] = active }
 
@@ -58,6 +73,7 @@ class HeatingWidgetStore(private val dataStore: DataStore<Preferences>) {
             if ((prefs[RevisionKey] ?: 0L) == revision) {
                 prefs.remove(PendingTargetKey)
                 prefs.remove(PendingBoostKey)
+                prefs.remove(PendingStageKey)
             }
         }
     }
@@ -88,6 +104,9 @@ class HeatingWidgetStore(private val dataStore: DataStore<Preferences>) {
         minValvePercent = this[MinValveKey],
         thermostatEnabled = this[ThermostatEnabledKey] ?: true,
         batteryPercent = this[BatteryKey],
+        roomCelsius = this[RoomKey],
+        pendingStage = this[PendingStageKey],
+        valvePercent = this[ValvePercentKey],
     )
 
     private fun MutablePreferences.setOrRemove(key: Preferences.Key<Double>, value: Double?) {
@@ -106,5 +125,8 @@ class HeatingWidgetStore(private val dataStore: DataStore<Preferences>) {
         val MinValveKey = intPreferencesKey("min_valve")
         val ThermostatEnabledKey = booleanPreferencesKey("thermostat_enabled")
         val BatteryKey = intPreferencesKey("battery")
+        val RoomKey = doublePreferencesKey("room")
+        val PendingStageKey = intPreferencesKey("pending_stage")
+        val ValvePercentKey = intPreferencesKey("valve_percent")
     }
 }

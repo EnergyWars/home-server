@@ -1,10 +1,7 @@
 package com.wafflehq.lightdeck.ui.settings
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import com.wafflehq.lib.navigation.settings.SettingsGroupDivider
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,8 +15,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.wafflehq.lib.navigation.settings.SettingsDropdownField
 import com.wafflehq.lib.navigation.settings.SettingsGroup
-import com.wafflehq.lib.navigation.settings.SettingsScaffold
-import com.wafflehq.lib.uicore.theme.AppSpacing
 import com.wafflehq.lightdeck.R
 import com.wafflehq.lightdeck.data.connection.ConnectionMode
 import com.wafflehq.lightdeck.data.connection.ControlRoute
@@ -42,6 +37,13 @@ class ConnectionModeViewModel @Inject constructor(
 
     val route: StateFlow<ControlRoute?> = routeState.route
 
+    val pollIntervalSeconds: StateFlow<Int> = settings.pollIntervalSeconds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SettingsRepository.POLL_INTERVAL_DEFAULT)
+
+    fun selectPollInterval(seconds: Int) {
+        viewModelScope.launch { settings.setPollIntervalSeconds(seconds) }
+    }
+
     fun select(mode: ConnectionMode) {
         viewModelScope.launch { settings.setConnectionMode(mode) }
     }
@@ -52,48 +54,69 @@ class ConnectionModeViewModel @Inject constructor(
 }
 
 @Composable
-fun ConnectionModeRoute(onBack: () -> Unit, viewModel: ConnectionModeViewModel = hiltViewModel()) {
-    val mode by viewModel.mode.collectAsStateWithLifecycle()
-    val route by viewModel.route.collectAsStateWithLifecycle()
-    ConnectionModeScreen(mode, route, viewModel::select, onBack)
+fun ConnectionSettingsRoute(
+    onBack: () -> Unit,
+    modeViewModel: ConnectionModeViewModel = hiltViewModel(),
+    serverViewModel: ServerConnectionViewModel = hiltViewModel(),
+) {
+    val mode by modeViewModel.mode.collectAsStateWithLifecycle()
+    val route by modeViewModel.route.collectAsStateWithLifecycle()
+    val pollInterval by modeViewModel.pollIntervalSeconds.collectAsStateWithLifecycle()
+    val form by serverViewModel.form.collectAsStateWithLifecycle()
+    val error by serverViewModel.error.collectAsStateWithLifecycle()
+    val busy by serverViewModel.busy.collectAsStateWithLifecycle()
+    SubPage(stringResource(R.string.settings_connection_title), onBack) {
+        ConnectionModeSection(mode, route, pollInterval, modeViewModel::select, modeViewModel::selectPollInterval)
+        ServerConnectionSection(
+            form, error, busy,
+            ConnectionActions(
+                serverViewModel::setUrl, serverViewModel::setToken, serverViewModel::connect,
+                serverViewModel::disconnect, serverViewModel::dismissError,
+            ),
+        )
+    }
 }
 
 @Composable
-fun ConnectionModeScreen(mode: ConnectionMode, route: ControlRoute?, onSelect: (ConnectionMode) -> Unit, onBack: () -> Unit) {
+fun ConnectionModeSection(
+    mode: ConnectionMode,
+    route: ControlRoute?,
+    pollInterval: Int,
+    onSelect: (ConnectionMode) -> Unit,
+    onSelectPollInterval: (Int) -> Unit,
+) {
     val modes = ConnectionMode.entries
     val labels = modes.map { stringResource(it.labelRes) }
-    SettingsScaffold(
-        title = stringResource(R.string.settings_mode_title),
-        onBack = onBack,
-        backDescription = stringResource(R.string.label_back),
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            SettingsGroup(label = stringResource(R.string.settings_mode_group)) {
-                SettingsDropdownField(
-                    label = stringResource(R.string.settings_mode_title),
-                    value = labels[modes.indexOf(mode)],
-                    options = labels,
-                    selectedIndex = modes.indexOf(mode),
-                    onSelect = { onSelect(modes[it]) },
-                )
-                Text(
-                    text = stringResource(mode.descriptionRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm).testTag(CONNECTION_MODE_DESCRIPTION_TAG),
-                )
-                Text(
-                    text = stringResource(route.labelRes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm).testTag(CONNECTION_ROUTE_TAG),
-                )
-            }
-        }
+    val intervals = SettingsRepository.POLL_INTERVAL_OPTIONS
+    val intervalLabels = intervals.map { pluralStringResource(R.plurals.settings_poll_interval_value, it, it) }
+    val intervalIndex = intervals.indexOf(pollInterval).coerceAtLeast(0)
+    SettingsGroup(label = stringResource(R.string.settings_mode_group)) {
+        SettingsDropdownField(
+            label = stringResource(R.string.settings_mode_title),
+            value = labels[modes.indexOf(mode)],
+            options = labels,
+            selectedIndex = modes.indexOf(mode),
+            onSelect = { onSelect(modes[it]) },
+        )
+        Text(
+            text = stringResource(mode.descriptionRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(CONNECTION_MODE_DESCRIPTION_TAG),
+        )
+        Text(
+            text = stringResource(route.labelRes),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag(CONNECTION_ROUTE_TAG),
+        )
+        SettingsGroupDivider()
+        SettingsDropdownField(
+            label = stringResource(R.string.settings_poll_interval_label),
+            value = intervalLabels[intervalIndex],
+            options = intervalLabels,
+            selectedIndex = intervalIndex,
+            onSelect = { onSelectPollInterval(intervals[it]) },
+        )
     }
 }
 

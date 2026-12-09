@@ -72,10 +72,13 @@
     <string name="routines_then">Dann %1$s</string>
     <string name="routines_last_run">Zuletzt %1$s · %2$s</string>
     <string name="routines_never_run">Noch nie ausgeführt</string>
-    <string name="routines_run">Jetzt ausführen</string>
+    <string name="routines_run">Testen</string>
     <string name="routines_delete_title">Routine löschen</string>
     <string name="routines_delete_message">„%1$s“ löschen?</string>
     <string name="routines_started">„%1$s“ wurde gestartet.</string>
+    <string name="routines_succeeded">„%1$s“ wurde erfolgreich ausgeführt.</string>
+    <string name="routines_failed">„%1$s“ ist fehlgeschlagen: %2$s</string>
+    <string name="routines_result_ok">erfolgreich</string>
     <string name="routines_not_started">„%1$s“ konnte nicht gestartet werden.</string>
     <string name="editor_title_new">Neue Routine</string>
     <string name="editor_title_edit">Routine bearbeiten</string>
@@ -273,9 +276,8 @@
     <string name="error_valve">Das Ventil hat einen Fehler gemeldet.</string>
     <string name="error_bridge">Die Hue Bridge hat einen Fehler gemeldet.</string>
     <string name="error_unknown">Etwas ist schiefgelaufen.</string>
-    <string name="settings_connection_title">Server-Verbindung</string>
-    <string name="settings_connection_sub">Adresse und Zugriffstoken</string>
-    <string name="settings_server_bridge_sub">Bridge suchen und koppeln</string>
+    <string name="settings_connection_title">Verbindung</string>
+    <string name="settings_connection_sub">Verbindungsart, Server und Aktualisierung</string>
     <string name="settings_options_title">Standort &amp; Server</string>
     <string name="settings_options_sub">Sonnenzeiten, Abfrageintervall, Ereignisverlauf</string>
     <string name="settings_row_gemini_sub">API-Schlüssel und Modell für die Routinen-Erstellung</string>
@@ -316,7 +318,6 @@
     <string name="options_saved">Gespeichert.</string>
     <string name="error_server_rejected">Der Home-Server hat die Anfrage abgelehnt. Prüfe in den Einstellungen die Server-Verbindung und die Hue Bridge am Server.</string>
     <string name="settings_mode_title">Verbindungsart</string>
-    <string name="settings_mode_sub">Server, direkt vom Handy oder automatisch</string>
     <string name="settings_mode_group">Steuerung</string>
     <string name="connection_mode_auto">Automatisch</string>
     <string name="connection_mode_server">Nur Server</string>
@@ -327,8 +328,6 @@
     <string name="connection_route_server">Aktuell über den Home-Server verbunden.</string>
     <string name="connection_route_direct">Aktuell direkt verbunden.</string>
     <string name="connection_route_none">Noch keine Verbindung genutzt.</string>
-    <string name="settings_bridge_direct_title">Hue Bridge (direkt)</string>
-    <string name="settings_server_bridge_title">Hue Bridge am Server</string>
     <string name="settings_row_gemini_title">KI-Assistent</string>
     <string name="nav_history">Verlauf</string>
     <string name="history_lights_title">Leuchtdauer je Lampe</string>
@@ -346,4 +345,17 @@
     <string name="desc_action_valve_stage">%1$s auf Heizstufe %2$d</string>
     <string name="field_stage">Heizstufe</string>
     <string name="field_stage_option">Stufe %1$d</string>
+    <string name="editor_branch_first">Variante %1$d</string>
+    <string name="editor_branch_next">Oder: Variante %1$d</string>
+    <string name="editor_add_branch">Oder-Variante hinzufügen</string>
+    <string name="editor_remove_branch">Variante entfernen</string>
+    <string name="issue_branch">Variante %1$d, %2$s</string>
+    <string name="routines_or">Oder</string>
+    <string name="settings_about_title">Über die App</string>
+    <string name="settings_about_sub">Version und Open-Source-Lizenzen</string>
+    <string name="settings_group_devices">Geräte &amp; Verbindung</string>
+    <string name="settings_group_app">App</string>
+    <string name="connection_server_group">Home-Server</string>
+    <string name="bridge_owner_phone">Dieses Handy</string>
+    <string name="bridge_owner_server">Server</string>
 </resources>

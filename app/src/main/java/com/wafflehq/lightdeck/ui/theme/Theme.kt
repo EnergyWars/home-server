@@ -10,6 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import com.wafflehq.lightdeck.domain.climate.TemperatureScale
+import com.wafflehq.lightdeck.domain.climate.TemperatureTone
 import com.wafflehq.lightdeck.data.model.ThemeMode
 import com.wafflehq.lightdeck.domain.colortheme.ColorTokenCatalog
 import com.wafflehq.lightdeck.domain.colortheme.tokens.GlobalColorTokens
@@ -20,6 +23,11 @@ import com.wafflehq.lib.settings.colors.Amethyst30
 import com.wafflehq.lib.settings.colors.Amethyst40
 import com.wafflehq.lib.settings.colors.Amethyst80
 import com.wafflehq.lib.settings.colors.Amethyst90
+import com.wafflehq.lib.settings.colors.Citrine70
+import com.wafflehq.lib.settings.colors.Emerald50
+import com.wafflehq.lib.settings.colors.Garnet50
+import com.wafflehq.lib.settings.colors.Sapphire50
+import com.wafflehq.lib.settings.colors.Sapphire70
 import com.wafflehq.lib.settings.colors.ColorRamp
 import com.wafflehq.lib.settings.colors.ColorTokenId
 import com.wafflehq.lib.settings.colors.ColorTokenResolver
@@ -135,6 +143,36 @@ fun resolveDarkTheme(themeMode: ThemeMode, systemDark: Boolean): Boolean = when 
     ThemeMode.LIGHT -> false
     ThemeMode.SYSTEM -> systemDark
 }
+
+data class TemperatureColors(
+    val cold: Color,
+    val cool: Color,
+    val comfort: Color,
+    val warm: Color,
+    val hot: Color,
+) {
+    fun of(tone: TemperatureTone): Color = when (tone) {
+        TemperatureTone.COLD -> cold
+        TemperatureTone.COOL -> cool
+        TemperatureTone.COMFORT -> comfort
+        TemperatureTone.WARM -> warm
+        TemperatureTone.HOT -> hot
+    }
+
+    fun of(celsius: Double): Color {
+        val mix = TemperatureScale.mix(celsius)
+        return lerp(of(mix.from), of(mix.to), mix.fraction)
+    }
+}
+
+private val LightTemperatureColors = TemperatureColors(Sapphire70, Sapphire40, Emerald50, Citrine70, Garnet50)
+
+private val DarkTemperatureColors = TemperatureColors(Sapphire80, Sapphire50, Emerald50, Citrine70, Garnet50)
+
+fun temperatureColorsFor(dark: Boolean): TemperatureColors = if (dark) DarkTemperatureColors else LightTemperatureColors
+
+@Composable
+fun temperatureColors(): TemperatureColors = temperatureColorsFor(LocalIsDarkTheme.current)
 
 private data class ResolvedTheme(
     val colorTokens: Map<ColorTokenId, Color>,

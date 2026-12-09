@@ -30,6 +30,7 @@ object ApiRoutes {
     const val SENSOR_SCAN = "$PREFIX/ble-sensors/scan"
     const val HEATING_LOCKS = "$PREFIX/heating-locks"
     const val HEATING_LOCK_STATUS = "$PREFIX/heating-lock-status"
+    const val ALEXA = "$PREFIX/alexa"
 
     fun light(id: String) = "$LIGHTS/$id"
     fun lightState(id: String) = "$LIGHTS/$id/state"
@@ -44,6 +45,7 @@ object ApiRoutes {
     fun valvePosition(address: String) = "$VALVES/$address/position"
     fun valveLock(address: String) = "$VALVES/$address/lock"
     fun valveCalibrate(address: String) = "$VALVES/$address/calibrate"
+    fun valveClock(address: String) = "$VALVES/$address/clock"
     fun valveOffset(address: String) = "$VALVES/$address/offset"
     fun valveExternalSensor(address: String) = "$VALVES/$address/external-sensor"
     fun sensor(address: String) = "$SENSORS/$address"

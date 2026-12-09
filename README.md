@@ -98,7 +98,7 @@ Das TLS-Zertifikat der Bridge wird beim ersten Kontakt gepinnt (Trust on first u
 | Server | `GET /api/v1/status`, `GET/PUT /api/v1/settings` |
 | Bridge | `GET/DELETE /api/v1/hue/bridge`, `POST /api/v1/hue/discover`, `POST /api/v1/hue/pair`, `POST /api/v1/hue/app-key`, `POST /api/v1/hue/refresh` |
 | Hue | `GET /api/v1/hue/snapshot`, `GET /api/v1/devices`, `GET /api/v1/lights[/{id}]`, `PUT /api/v1/lights/{id}/state`, `GET /api/v1/groups`, `PUT /api/v1/groups/{id}/state`, `GET /api/v1/scenes`, `POST /api/v1/scenes/{id}/recall?brightness=&transitionMs=`, `GET /api/v1/sensors/motion[/{id}]`, `PATCH /api/v1/sensors/motion/{id}`, `GET /api/v1/buttons` |
-| Ventile | `GET/POST /api/v1/valves`, `POST /api/v1/valves/scan`, `GET/PATCH/DELETE /api/v1/valves/{mac}`, `POST /api/v1/valves/{mac}/refresh`, `PUT /api/v1/valves/{mac}/target`, `PUT /api/v1/valves/{mac}/stage` (Heizstufe 0–5), `POST/DELETE /api/v1/valves/{mac}/boost`, `GET/PUT /api/v1/valves/{mac}/offset`, `PUT/DELETE /api/v1/valves/{mac}/position` (feste Öffnung / zurück zur Temperaturregelung), `PUT /api/v1/valves/{mac}/lock` (Kindersicherung), `POST /api/v1/valves/{mac}/calibrate` (Motor-Kalibrierung neu anstoßen, dauert ca. 10 s) |
+| Ventile | `GET/POST /api/v1/valves`, `POST /api/v1/valves/scan`, `GET/PATCH/DELETE /api/v1/valves/{mac}`, `POST /api/v1/valves/{mac}/refresh`, `PUT /api/v1/valves/{mac}/target`, `PUT /api/v1/valves/{mac}/stage` (Heizstufe 0–5), `POST/DELETE /api/v1/valves/{mac}/boost`, `GET/PUT /api/v1/valves/{mac}/offset`, `PUT/DELETE /api/v1/valves/{mac}/position` (feste Öffnung / zurück zur Temperaturregelung), `PUT /api/v1/valves/{mac}/lock` (Kindersicherung), `POST /api/v1/valves/{mac}/calibrate` (Motor-Kalibrierung neu anstoßen, dauert ca. 10 s), `POST /api/v1/valves/{mac}/clock` (Uhr auf Serverzeit stellen) |
 | Routinen | `GET/POST /api/v1/routines`, `POST /api/v1/routines/validate`, `GET/PUT/DELETE /api/v1/routines/{id}`, `POST /api/v1/routines/{id}/run` |
 | Ereignisse | `GET /api/v1/events?limit=&before=&source=`, `GET /api/v1/events/stream` (Server-Sent Events) |
 | Verlauf | `GET /api/v1/history/lights?from=&to=&resolution=hour\|day`, `GET /api/v1/history/valves?from=&to=&resolution=hour\|day`, `GET /api/v1/history/sensors?from=&to=&resolution=hour\|day` |
@@ -120,7 +120,7 @@ Die App nutzt die Application-ID `com.wafflehq.lightdeck` und installiert sich a
 
 ### Verbindungsart
 
-Unter *Einstellungen → Verbindungsart*:
+Unter *Einstellungen → Verbindung*:
 
 - **Automatisch** (Standard): direkt vom Handy, sonst über den Server.
 - **Nur Server**: alles über den Raspberry Pi.
@@ -130,12 +130,12 @@ Routinen und Ereignisse brauchen immer den Server.
 
 ### Mit dem Server verbinden
 
-1. *Einstellungen → Server-Verbindung* öffnen.
+1. *Einstellungen → Verbindung* öffnen.
 2. Die Server-URL eintragen, z. B. `http://raspberrypi:8080`. Ohne Schema wird `http://` angenommen.
 3. Das API-Token aus `/var/lib/home-server/api-token` eintragen und *Verbinden* tippen.
-4. Die Bridge des Servers unter *Einstellungen → Hue Bridge am Server* koppeln, falls noch nicht geschehen.
+4. Die Bridge des Servers unter *Einstellungen → Hue Bridge → Server* koppeln, falls noch nicht geschehen.
 
-Für den direkten Betrieb koppelst du die Bridge unter *Einstellungen → Hue Bridge (direkt)* und das Thermostat auf der Seite *Heizung*.
+Für den direkten Betrieb koppelst du die Bridge unter *Einstellungen → Hue Bridge → Dieses Handy* und das Thermostat auf der Seite *Heizung*.
 
 Für die KI-Erstellung von Routinen unter *Einstellungen → KI-Assistent* einen eigenen Gemini-API-Schlüssel hinterlegen.
 

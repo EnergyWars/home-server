@@ -1,5 +1,11 @@
 package com.wafflehq.lightdeck.di
 
+import com.wafflehq.lightdeck.ui.widget.DashboardGlanceWidgets
+import com.wafflehq.lightdeck.data.widget.HeatingWidgetStore
+import com.wafflehq.lightdeck.data.widget.DashboardSnapshotObserver
+import com.wafflehq.lightdeck.data.widget.DashboardWidgetTask
+import com.wafflehq.lightdeck.data.widget.DashboardWidgetHost
+import com.wafflehq.lightdeck.data.widget.DashboardWidgetStore
 import android.content.Context
 import androidx.room.Room
 import com.wafflehq.lightdeck.R
@@ -36,6 +42,7 @@ import com.wafflehq.lightdeck.data.hue.DirectHueGateway
 import com.wafflehq.lightdeck.data.hue.HueBridgeApiSource
 import com.wafflehq.lightdeck.data.hue.ServerHueGateway
 import com.wafflehq.lightdeck.data.repository.HomeDataRepository
+import com.wafflehq.lightdeck.data.sensor.SensorRegistry
 import com.wafflehq.lightdeck.data.trv.ThermostatDirectory
 import com.wafflehq.lightdeck.data.repository.BridgePairing
 import com.wafflehq.lightdeck.data.repository.BridgePairingService
@@ -184,7 +191,12 @@ object AppModule {
         directory: ThermostatDirectory,
         api: HomeServerApi,
         @ApplicationScope scope: CoroutineScope,
-    ): HomeDataRepository = HomeDataRepository(home, directory, api, scope)
+        sensors: SensorRegistry,
+    ): HomeDataRepository = HomeDataRepository(home, directory, api, scope, sensors)
+
+    @Provides
+    @Singleton
+    fun provideSensorRegistry(@ApplicationContext context: Context): SensorRegistry = SensorRegistry(context)
 
     @Provides
     @Singleton
@@ -194,6 +206,25 @@ object AppModule {
     @Provides
     @Singleton
     fun provideWidgetStateStore(@ApplicationContext context: Context): WidgetStateStore = WidgetStateStore(context)
+
+    @Provides
+    @Singleton
+    fun provideDashboardWidgetStore(@ApplicationContext context: Context): DashboardWidgetStore =
+        DashboardWidgetStore(context)
+
+    @Provides
+    @Singleton
+    fun provideDashboardWidgetHost(@ApplicationContext context: Context): DashboardWidgetHost =
+        DashboardGlanceWidgets(context)
+
+    @Provides
+    fun provideDashboardWidgetTask(
+        api: HomeServerApi,
+        directory: ThermostatDirectory,
+        heating: HeatingWidgetStore,
+        store: DashboardWidgetStore,
+        host: DashboardWidgetHost,
+    ): DashboardWidgetTask = DashboardWidgetTask(api, directory, heating, store, host)
 
     @Provides
     @Singleton
@@ -216,8 +247,10 @@ object AppModule {
         history: LightHistoryRepository,
         store: WidgetStateStore,
         refresher: WidgetRefresher,
+        dashboardStore: DashboardWidgetStore,
+        dashboardHost: DashboardWidgetHost,
     ): SnapshotObserver = CompositeSnapshotObserver(
-        listOf(history, WidgetSnapshotObserver(store, refresher)),
+        listOf(history, WidgetSnapshotObserver(store, refresher), DashboardSnapshotObserver(dashboardStore, dashboardHost)),
     )
 
     @Provides
@@ -253,7 +286,9 @@ object AppModule {
         store: WidgetStateStore,
         refresher: WidgetRefresher,
         scheduler: WidgetRefreshScheduler,
-    ): WidgetRefreshTask = WidgetRefreshTask(presence, sync, store, refresher, scheduler)
+        dashboard: DashboardWidgetTask,
+    ): WidgetRefreshTask =
+        WidgetRefreshTask(presence, sync, store, refresher, scheduler, readings = dashboard::refresh)
 
     @Provides
     @Singleton

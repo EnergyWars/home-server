@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithText
 import com.wafflehq.homeserver.shared.model.HeatingStage
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
@@ -21,6 +22,7 @@ import com.wafflehq.lightdeck.testutil.ThermostatHarness
 import com.wafflehq.lightdeck.testutil.choose
 import com.wafflehq.lightdeck.testutil.setThemedContent
 import com.wafflehq.lightdeck.testutil.string
+import com.wafflehq.lightdeck.testutil.tap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -94,5 +96,19 @@ class HeatingLockedTest {
         rule.choose(HEATING_ROOM_SENSOR_TAG, "Living climate")
 
         assertEquals(listOf<String?>(ServerTestData.CLIMATE_ADDRESS), chosen)
+    }
+
+    @Test
+    fun `missing thermometer is explained and phone pairing is confirmed first`() {
+        var paired = 0
+        val state = locked.copy(roomSensors = emptyList())
+        rule.setThemedContent { HeatingScreen(state, HeatingActions(onPairPhone = { paired++ }), {}, {}, {}) }
+
+        rule.onNodeWithTag(HEATING_ROOM_SENSOR_HINT_TAG).assertExists()
+        rule.onNodeWithTag(HEATING_PAIR_PHONE_TAG).tap()
+        assertEquals(0, paired)
+        rule.onNodeWithTag(HEATING_PAIR_PHONE_CONFIRM_TAG).performClick()
+
+        assertEquals(1, paired)
     }
 }

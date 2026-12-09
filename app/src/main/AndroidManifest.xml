@@ -62,6 +62,37 @@
                 android:resource="@xml/widget_heating_info" />
         </receiver>
 
+        <activity
+            android:name=".ui.widget.HeatingStageActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.HomeDeck.Popup" />
+
+        <receiver
+            android:name=".ui.widget.HeatingStageWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_stage_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_stage_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ui.widget.DashboardWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_dashboard_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dashboard_info" />
+        </receiver>
+
         <receiver
             android:name=".ui.widget.CeilingWidgetReceiver"
             android:exported="true"

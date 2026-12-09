@@ -375,6 +375,7 @@ class ApiTest {
         assertEquals(HttpStatusCode.OK, client.call("PUT", ApiRoutes.valveLock(VALVE), """{"locked":true}""").status)
         assertEquals(HttpStatusCode.OK, client.call("DELETE", ApiRoutes.valvePosition(VALVE)).status)
         assertEquals(HttpStatusCode.OK, client.call("POST", ApiRoutes.valveCalibrate(VALVE)).status)
+        assertEquals(HttpStatusCode.OK, client.call("POST", ApiRoutes.valveClock(VALVE)).status)
         assertEquals(1, radio.device.calibrations)
         assertEquals(HttpStatusCode.NotFound, client.call("POST", ApiRoutes.valveCalibrate("11:22:33:44:55:66")).status)
         assertEquals(0.0, client.call("GET", ApiRoutes.valveOffset(VALVE)).decode(ValveDto.serializer()).temperatureOffset)

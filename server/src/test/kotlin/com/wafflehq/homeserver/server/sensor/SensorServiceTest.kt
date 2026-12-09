@@ -153,6 +153,7 @@ class SensorServiceTest {
         assertFailsWith<IllegalArgumentException> { feeder.assign(VALVE, SensorAdverts.CONTACT) }
         assertEquals(SensorAdverts.CLIMATE, feeder.assign(VALVE, SensorAdverts.CLIMATE).externalSensor)
         assertEquals(19.0, device.externalTemperature)
+        assertEquals(19.0, valves.get(VALVE).externalCelsius)
 
         service.handle(SensorAdverts.climate(20.0, 40))
         feeder.feedAll(SensorAdverts.CLIMATE)
@@ -164,6 +165,7 @@ class SensorServiceTest {
         time.advanceSeconds(3600)
         feeder.feedAll()
         assertNull(device.externalTemperature)
+        assertNull(valves.get(VALVE).externalCelsius)
 
         service.handle(SensorAdverts.climate(20.1, 40))
         feeder.feedAll()

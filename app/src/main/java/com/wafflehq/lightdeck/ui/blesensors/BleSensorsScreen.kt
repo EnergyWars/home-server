@@ -1,5 +1,7 @@
 package com.wafflehq.lightdeck.ui.blesensors
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +38,9 @@ import com.wafflehq.homeserver.shared.model.SensorDto
 import com.wafflehq.homeserver.shared.model.SensorKind
 import com.wafflehq.homeserver.shared.model.SensorReadingDto
 import com.wafflehq.lightdeck.R
+import com.wafflehq.lightdeck.data.trv.TrvPermissions
+import com.wafflehq.lightdeck.ui.heating.FailureBanner
+import kotlinx.coroutines.launch
 import com.wafflehq.lightdeck.domain.common.UiText
 import com.wafflehq.lightdeck.domain.routine.RoutineDescriber
 import com.wafflehq.lightdeck.ui.components.BusyIndicator
@@ -63,6 +69,8 @@ object BleSensorsTags {
     const val SCAN = "ble_sensors_scan"
     const val NAME = "ble_sensors_name"
     const val CONFIRM = "ble_sensors_confirm"
+    const val CLOCK_CONFIRM = "ble_sensors_clock_confirm"
+    fun clock(address: String) = "ble_sensor_clock_$address"
     fun card(address: String) = "ble_sensor_$address"
     fun add(address: String) = "ble_sensor_add_$address"
     fun rename(address: String) = "ble_sensor_rename_$address"
@@ -75,6 +83,8 @@ data class BleSensorsActions(
     val onRename: (String, String) -> Unit = { _, _ -> },
     val onRemove: (String) -> Unit = {},
     val onDismissError: () -> Unit = {},
+    val onGrantPermission: () -> Unit = {},
+    val onSetClock: (String) -> Unit = {},
 )
 
 @Composable
@@ -83,13 +93,29 @@ fun BleSensorsRoute(shell: Shell, viewModel: BleSensorsViewModel = hiltViewModel
     val error by viewModel.error.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    var clockAddress by rememberSaveable { mutableStateOf<String?>(null) }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        viewModel.retryListening()
+        clockAddress?.let(viewModel::setClock)
+        clockAddress = null
+    }
     LaunchedEffect(lifecycleOwner, viewModel) {
         viewModel.refresh()
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.watch() }
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch { viewModel.listen() }
+            viewModel.watch()
+        }
     }
     BleSensorsContent(
         shell, state, error, busy,
-        BleSensorsActions(viewModel::scan, viewModel::add, viewModel::rename, viewModel::remove, viewModel::dismissError),
+        BleSensorsActions(
+            viewModel::scan, viewModel::add, viewModel::rename, viewModel::remove, viewModel::dismissError,
+            onGrantPermission = { permissionLauncher.launch(TrvPermissions.required().toTypedArray()) },
+            onSetClock = {
+                clockAddress = it
+                permissionLauncher.launch(TrvPermissions.required().toTypedArray())
+            },
+        ),
     )
 }
 
@@ -103,6 +129,7 @@ fun BleSensorsContent(shell: Shell, state: BleSensorsState, error: UiText?, busy
     var adding by remember { mutableStateOf<SensorCandidateDto?>(null) }
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    var timing by rememberSaveable { mutableStateOf<String?>(null) }
     PageScaffold(
         title = stringResource(R.string.nav_ble_sensors),
         shell = shell,
@@ -119,6 +146,17 @@ fun BleSensorsContent(shell: Shell, state: BleSensorsState, error: UiText?, busy
     ) {
         BusyIndicator(busy)
         ErrorBanner(error, actions.onDismissError)
+        if (state.serverUnreachable) {
+            AppBanner(text = stringResource(R.string.sensor_phone_only), role = AppBannerRole.Warning, icon = Icons.Outlined.WarningAmber)
+        }
+        state.phoneFailure?.let { FailureBanner(it, actions.onGrantPermission) }
+        state.clockResult?.let { success ->
+            AppBanner(
+                text = stringResource(if (success) R.string.sensor_clock_set else R.string.sensor_clock_failed),
+                role = if (success) AppBannerRole.Primary else AppBannerRole.Error,
+                icon = Icons.Outlined.Schedule,
+            )
+        }
         state.candidates?.let { candidates ->
             SectionLabel(stringResource(R.string.sensor_found))
             if (candidates.isEmpty()) EmptyHint(stringResource(R.string.sensor_found_none))
@@ -127,8 +165,34 @@ fun BleSensorsContent(shell: Shell, state: BleSensorsState, error: UiText?, busy
         val sensors = state.sensors.orEmpty()
         if (state.sensors != null && sensors.isEmpty()) EmptyHint(stringResource(R.string.sensor_hub_empty))
         sensors.forEach { sensor ->
-            SensorCard(sensor, onRename = { renaming = sensor.address }, onDelete = { deleting = sensor.address })
+            SensorCard(
+                sensor,
+                settingClock = state.settingClock == sensor.address,
+                onSetClock = { timing = sensor.address },
+                onRename = { renaming = sensor.address },
+                onDelete = { deleting = sensor.address },
+            )
         }
+    }
+    timing?.let { address ->
+        AppDialog(
+            onDismissRequest = { timing = null },
+            title = { Text(stringResource(R.string.sensor_clock)) },
+            text = { Text(stringResource(R.string.sensor_clock_steps)) },
+            confirmButton = {
+                AppButton(
+                    text = stringResource(R.string.sensor_clock), role = AppButtonRole.Primary, variant = AppButtonVariant.Tonal,
+                    onClick = {
+                        timing = null
+                        actions.onSetClock(address)
+                    },
+                    modifier = Modifier.testTag(BleSensorsTags.CLOCK_CONFIRM),
+                )
+            },
+            dismissButton = {
+                AppButton(text = stringResource(R.string.label_cancel), role = AppButtonRole.Neutral, variant = AppButtonVariant.Text, onClick = { timing = null })
+            },
+        )
     }
     adding?.let { candidate ->
         NameDialog(
@@ -183,7 +247,13 @@ private fun CandidateCard(candidate: SensorCandidateDto, onAdd: () -> Unit) {
 }
 
 @Composable
-private fun SensorCard(sensor: SensorDto, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun SensorCard(
+    sensor: SensorDto,
+    settingClock: Boolean,
+    onSetClock: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
     AppCard(modifier = Modifier.fillMaxWidth().testTag(BleSensorsTags.card(sensor.address))) {
         Column(modifier = Modifier.padding(AppSpacing.lg), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -201,6 +271,17 @@ private fun SensorCard(sensor: SensorDto, onRename: () -> Unit, onDelete: () -> 
                 )
             }
             ReadingTiles(sensor.reading)
+            if (sensor.kind == SensorKind.CLIMATE) {
+                AppButton(
+                    text = stringResource(R.string.sensor_clock),
+                    role = AppButtonRole.Primary,
+                    variant = AppButtonVariant.Tonal,
+                    leadingIcon = Icons.Outlined.Schedule,
+                    enabled = !settingClock,
+                    onClick = onSetClock,
+                    modifier = Modifier.fillMaxWidth().testTag(BleSensorsTags.clock(sensor.address)),
+                )
+            }
             if (sensor.stale) {
                 AppBanner(text = stringResource(R.string.sensor_stale), role = AppBannerRole.Warning, icon = Icons.Outlined.WarningAmber)
             }

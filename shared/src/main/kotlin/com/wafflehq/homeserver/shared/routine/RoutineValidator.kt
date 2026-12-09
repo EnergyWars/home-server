@@ -30,8 +30,11 @@ enum class RoutineIssueCode {
 enum class RoutinePart { ROUTINE, TRIGGER, CONDITION, ACTION }
 
 @Serializable
-data class RoutineIssue(val code: RoutineIssueCode, val part: RoutinePart, val index: Int = -1) {
-    override fun toString(): String = if (index < 0) "$part: $code" else "$part[$index]: $code"
+data class RoutineIssue(val code: RoutineIssueCode, val part: RoutinePart, val index: Int = -1, val branch: Int = 0) {
+    override fun toString(): String {
+        val location = if (index < 0) "$part" else "$part[$index]"
+        return if (branch == 0) "$location: $code" else "BRANCH[$branch] $location: $code"
+    }
 }
 
 object RoutineValidator {
@@ -51,19 +54,24 @@ object RoutineValidator {
         val name = routine.name.trim()
         if (name.isEmpty()) add(RoutineIssue(RoutineIssueCode.NAME_BLANK, RoutinePart.ROUTINE))
         if (name.length > MAX_NAME_LENGTH) add(RoutineIssue(RoutineIssueCode.NAME_TOO_LONG, RoutinePart.ROUTINE))
-        if (routine.triggers.isEmpty()) add(RoutineIssue(RoutineIssueCode.NO_TRIGGER, RoutinePart.ROUTINE))
+        routine.allBranches.forEachIndexed { branch, entry ->
+            if (entry.triggers.isEmpty()) add(RoutineIssue(RoutineIssueCode.NO_TRIGGER, RoutinePart.ROUTINE, branch = branch))
+        }
         if (routine.actions.isEmpty()) add(RoutineIssue(RoutineIssueCode.NO_ACTION, RoutinePart.ROUTINE))
-        if (listOf(routine.triggers, routine.conditions, routine.actions).any { it.size > MAX_ENTRIES }) {
+        val lists = routine.allBranches.flatMap { listOf(it.triggers, it.conditions) } + listOf(routine.actions, routine.branches)
+        if (lists.any { it.size > MAX_ENTRIES }) {
             add(RoutineIssue(RoutineIssueCode.TOO_MANY_ENTRIES, RoutinePart.ROUTINE))
         }
         if (routine.cooldownSeconds !in 0..MAX_COOLDOWN_SECONDS) {
             add(RoutineIssue(RoutineIssueCode.COOLDOWN_OUT_OF_RANGE, RoutinePart.ROUTINE))
         }
-        routine.triggers.forEachIndexed { index, trigger ->
-            triggerIssue(trigger)?.let { add(RoutineIssue(it, RoutinePart.TRIGGER, index)) }
-        }
-        routine.conditions.forEachIndexed { index, condition ->
-            conditionIssue(condition)?.let { add(RoutineIssue(it, RoutinePart.CONDITION, index)) }
+        routine.allBranches.forEachIndexed { branch, entry ->
+            entry.triggers.forEachIndexed { index, trigger ->
+                triggerIssue(trigger)?.let { add(RoutineIssue(it, RoutinePart.TRIGGER, index, branch)) }
+            }
+            entry.conditions.forEachIndexed { index, condition ->
+                conditionIssue(condition)?.let { add(RoutineIssue(it, RoutinePart.CONDITION, index, branch)) }
+            }
         }
         routine.actions.forEachIndexed { index, action ->
             actionIssue(action)?.let { add(RoutineIssue(it, RoutinePart.ACTION, index)) }

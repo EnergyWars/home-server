@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chart_hint">Antippen oder wischen für Werte</string>
+    <string name="chart_readout">%1$s: %2$s</string>
+    <string name="chart_no_value">keine Daten</string>
+    <string name="chart_percent">%1$d %%</string>
+    <string name="chart_celsius">%1$.1f °C</string>
+    <string name="chart_humidity">%1$.0f %%</string>
+    <string name="dashboard_cold">Kalt</string>
+    <string name="dashboard_cool">Kühl</string>
+    <string name="dashboard_comfort">Angenehm</string>
+    <string name="dashboard_warm">Warm</string>
+    <string name="dashboard_hot">Heiß</string>
+    <string name="dashboard_humidity">Feuchte</string>
+    <string name="dashboard_thermostat_room">Raum (Thermostat)</string>
+    <string name="dashboard_light_on">Licht an</string>
+    <string name="dashboard_light_off">Licht aus</string>
+    <string name="dashboard_valve">Ventil</string>
+    <string name="dashboard_unknown">–</string>
+    <string name="dashboard_target">Ziel %1$.1f °C</string>
+    <string name="dashboard_all_lights">Alle</string>
+    <string name="dashboard_lights_unknown">Lichter nicht erreichbar</string>
+    <string name="dashboard_windows">Fenster und Türen</string>
+    <string name="dashboard_edit">Dashboard anpassen</string>
+    <string name="dashboard_edit_title">Dashboard anpassen</string>
+    <string name="dashboard_edit_done">Fertig</string>
+    <string name="dashboard_card_climate">Temperatur und Feuchte</string>
+    <string name="dashboard_card_windows">Fenster und Türen</string>
+    <string name="dashboard_card_lights">Lichter</string>
+    <string name="dashboard_card_valve">Heizventil</string>
+    <string name="dashboard_move_up">%1$s nach oben</string>
+    <string name="dashboard_move_down">%1$s nach unten</string>
+    <string name="dashboard_toggle_visible">%1$s anzeigen</string>
+    <string name="stage_popup_title">Heizstufe</string>
+    <string name="stage_popup_refresh">Aktualisieren</string>
+    <string name="stage_popup_close">Schließen</string>
+    <string name="widget_stage_label">Heizstufe</string>
+    <string name="widget_stage_description">Heizung: %1$s</string>
+    <string name="widget_stage_description_long">Zeigt den Heizstatus; Tippen wählt die Heizstufe.</string>
+    <string name="widget_dashboard_label">Dashboard</string>
+    <string name="widget_dashboard_description">Temperatur, Feuchte, Ventil und Lichter zum Schalten.</string>
+</resources>

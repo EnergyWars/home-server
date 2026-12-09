@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsSelected
 import com.wafflehq.homeserver.shared.model.HeatingStage
 import com.wafflehq.lightdeck.testutil.ThermostatHarness
 import com.wafflehq.lightdeck.data.trv.Thermostat
+import com.wafflehq.homeserver.shared.model.ValveDto
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
 import com.wafflehq.homeserver.shared.model.ValveIssue
 import com.wafflehq.homeserver.core.valve.ValveError
@@ -136,6 +137,15 @@ class HeatingScreenTest {
         state = HeatingUiState(loading = false, failure = TrvFailure(ValveError.PROTOCOL, "bad frame"))
         val expected = string(R.string.heating_error_protocol) + "\n" + string(R.string.heating_error_detail, "bad frame")
         rule.onNodeWithText(expected).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a linked room sensor provides the effective temperature`() {
+        val valve = ValveDto("AA:BB:CC:DD:EE:FF", "Bath", externalSensor = "11:22:33:44:55:66", externalCelsius = 17.5)
+        show(paired.copy(selected = paired.selected?.copy(onServer = true, serverValve = valve)))
+
+        rule.onNodeWithText(string(R.string.heating_effective, string(R.string.heating_celsius, 17.5))).assertIsDisplayed()
+        rule.onNodeWithText(string(R.string.heating_current, string(R.string.heating_celsius, 19.5))).assertIsDisplayed()
     }
 
     @Test

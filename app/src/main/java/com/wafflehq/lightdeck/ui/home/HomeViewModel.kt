@@ -6,6 +6,8 @@ import com.wafflehq.lightdeck.data.repository.HomeRepository
 import com.wafflehq.lightdeck.data.repository.HomeState
 import com.wafflehq.lightdeck.data.repository.PresetRepository
 import com.wafflehq.lightdeck.data.settings.SettingsRepository
+import com.wafflehq.lightdeck.data.widget.DashboardWidgetHost
+import com.wafflehq.lightdeck.domain.dashboard.DashboardLayout
 import com.wafflehq.lightdeck.domain.group.GroupRole
 import com.wafflehq.lightdeck.domain.group.orderedForDisplay
 import com.wafflehq.lightdeck.domain.group.role
@@ -54,6 +56,7 @@ class HomeViewModel @Inject constructor(
     private val home: HomeRepository,
     presets: PresetRepository,
     private val settings: SettingsRepository,
+    private val dashboardWidgets: DashboardWidgetHost,
 ) : ViewModel() {
 
     val uiState: StateFlow<HomeUiState> = combine(home.state, presets.presetsByGroup) { state, presetMap ->
@@ -78,6 +81,16 @@ class HomeViewModel @Inject constructor(
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT), HomeUiState.Loading)
+
+    val dashboardLayout: StateFlow<DashboardLayout> = settings.dashboardLayout
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT), DashboardLayout())
+
+    fun updateDashboardLayout(layout: DashboardLayout) {
+        viewModelScope.launch {
+            settings.setDashboardLayout(layout)
+            dashboardWidgets.refresh()
+        }
+    }
 
     val errors: Flow<HueError> = home.errors
 

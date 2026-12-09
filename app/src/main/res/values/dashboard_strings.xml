@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chart_hint">Tap or swipe for values</string>
+    <string name="chart_readout">%1$s: %2$s</string>
+    <string name="chart_no_value">no data</string>
+    <string name="chart_percent">%1$d %%</string>
+    <string name="chart_celsius">%1$.1f °C</string>
+    <string name="chart_humidity">%1$.0f %%</string>
+    <string name="dashboard_cold">Cold</string>
+    <string name="dashboard_cool">Cool</string>
+    <string name="dashboard_comfort">Comfortable</string>
+    <string name="dashboard_warm">Warm</string>
+    <string name="dashboard_hot">Hot</string>
+    <string name="dashboard_humidity">Humidity</string>
+    <string name="dashboard_thermostat_room">Room (thermostat)</string>
+    <string name="dashboard_light_on">Light on</string>
+    <string name="dashboard_light_off">Light off</string>
+    <string name="dashboard_valve">Valve</string>
+    <string name="dashboard_unknown">–</string>
+    <string name="dashboard_target">Target %1$.1f °C</string>
+    <string name="dashboard_all_lights">All</string>
+    <string name="dashboard_lights_unknown">Lights unreachable</string>
+    <string name="dashboard_windows">Windows and doors</string>
+    <string name="dashboard_edit">Customize dashboard</string>
+    <string name="dashboard_edit_title">Customize dashboard</string>
+    <string name="dashboard_edit_done">Done</string>
+    <string name="dashboard_card_climate">Temperature and humidity</string>
+    <string name="dashboard_card_windows">Windows and doors</string>
+    <string name="dashboard_card_lights">Lights</string>
+    <string name="dashboard_card_valve">Heating valve</string>
+    <string name="dashboard_move_up">Move %1$s up</string>
+    <string name="dashboard_move_down">Move %1$s down</string>
+    <string name="dashboard_toggle_visible">Show %1$s</string>
+    <string name="stage_popup_title">Heating level</string>
+    <string name="stage_popup_refresh">Refresh</string>
+    <string name="stage_popup_close">Close</string>
+    <string name="widget_stage_label">Heating level</string>
+    <string name="widget_stage_description">Heating: %1$s</string>
+    <string name="widget_stage_description_long">Shows the heating state; tap to pick a level.</string>
+    <string name="widget_dashboard_label">Dashboard</string>
+    <string name="widget_dashboard_description">Temperature, humidity, valve and light switches.</string>
+</resources>

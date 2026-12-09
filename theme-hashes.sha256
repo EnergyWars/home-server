@@ -1,2 +1,2 @@
 4b3c7e4a17e32a867f3082cd70a0d14006593e34bd418a1fb5b27f6a4ceae2c5  ../base-project/lib/settings/src/main/kotlin/com/wafflehq/lib/settings/colors/ColorPalette.kt
-adf45ceaf49496fc63a85f9ab48ba3e6a56ada303f09c58015a23aab6bc931b4  app/src/main/java/com/wafflehq/lightdeck/ui/theme/Theme.kt
+fe6cf6dcc03f5b7a3874c2240d74f79b7599a659a1347a23cde1af6bec809d2a  app/src/main/java/com/wafflehq/lightdeck/ui/theme/Theme.kt

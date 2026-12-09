@@ -11,7 +11,8 @@
     <string name="heating_pair">Pair</string>
     <string name="heating_pairing">Pairing…</string>
     <string name="heating_target">Target temperature</string>
-    <string name="heating_current">Room temperature: %1$s</string>
+    <string name="heating_current">Temperature at valve: %1$s</string>
+    <string name="heating_effective">Effective temperature: %1$s</string>
     <string name="heating_celsius">%1$.1f °C</string>
     <string name="heating_unknown_value">–</string>
     <string name="heating_valve">Valve: %1$d %%</string>

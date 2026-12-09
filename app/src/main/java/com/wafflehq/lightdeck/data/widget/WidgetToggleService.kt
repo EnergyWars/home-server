@@ -28,7 +28,22 @@ class WidgetToggleService(
     private val observer: SnapshotObserver,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    suspend fun toggle(role: GroupRole): ToggleResult {
+    suspend fun toggle(role: GroupRole): ToggleResult = switch { snapshot ->
+        snapshot.groups.firstWithRole(role)?.let { Selection(listOf(ControlTarget.Group(it.groupedLightId)), it.isOn) }
+    }
+
+    suspend fun toggleGroup(groupId: String?): ToggleResult = switch { snapshot ->
+        if (groupId == null) {
+            val targets = snapshot.homeGroupedLightId?.let { listOf(it) } ?: snapshot.groups.map { it.groupedLightId }
+            Selection(targets.map(ControlTarget::Group), snapshot.anyOn).takeIf { targets.isNotEmpty() }
+        } else {
+            snapshot.group(groupId)?.let { Selection(listOf(ControlTarget.Group(it.groupedLightId)), it.isOn) }
+        }
+    }
+
+    private class Selection(val targets: List<ControlTarget>, val isOn: Boolean)
+
+    private suspend fun switch(select: (HomeSnapshot) -> Selection?): ToggleResult {
         val api = source.current()
         if (api == null) {
             observer.onNotConfigured()
@@ -44,11 +59,10 @@ class WidgetToggleService(
             return ToggleResult.Failed(hueError)
         }
         observer.onSnapshot(snapshot, ChangeOrigin())
-        val group = snapshot.groups.firstWithRole(role) ?: return ToggleResult.GroupMissing
-        val target = ControlTarget.Group(group.groupedLightId)
-        val command = LightCommand(on = !group.isOn)
+        val selection = select(snapshot) ?: return ToggleResult.GroupMissing
+        val command = LightCommand(on = !selection.isOn)
         try {
-            api.control(target, command)
+            selection.targets.forEach { api.control(it, command) }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -56,7 +70,8 @@ class WidgetToggleService(
             if (hueError == HueError.UNREACHABLE) observer.onSnapshotFailed(hueError)
             return ToggleResult.Failed(hueError)
         }
-        observer.onSnapshot(snapshot.applying(target, command), ChangeOrigin(widgetCommandAt = clock()))
-        return ToggleResult.Toggled(!group.isOn)
+        val updated = selection.targets.fold(snapshot) { current, target -> current.applying(target, command) }
+        observer.onSnapshot(updated, ChangeOrigin(widgetCommandAt = clock()))
+        return ToggleResult.Toggled(!selection.isOn)
     }
 }

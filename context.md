@@ -19,11 +19,11 @@ Gradle 9.9.1 (Wrapper `gradlew` → `gradlew_` im systemd-Slice wie base-project
 
 ## Architektur
 
-- `shared/`: `ApiRoutes`, DTOs (`model/`, u. a. `HomeSnapshotDto`, `ValveDto`, `ValveStatusDto`, `ValveLimits`, `SensorModels`, `HeatingLockModels`, `HistoryModels`), Routinen (`routine/`), Sperr-Regeln (`heating/`: `HeatingRequest`, Auswertung, Validierung), `util/`.
+- `shared/`: `ApiRoutes`, DTOs (`model/`, u. a. `HomeSnapshotDto`, `ValveDto`, `ValveStatusDto`, `ValveLimits`, `SensorModels`, `HeatingLockModels`, `HistoryModels`), Routinen (`routine/`; `RoutineDto.triggers/conditions` ist die erste Variante, weitere in `branches`, zusammen `allBranches`), Sperr-Regeln (`heating/`: `HeatingRequest`, Auswertung, Validierung), `util/`.
 - `core/` (`com.wafflehq.homeserver.core`):
   - `hue/`: `HueHttp` (TOFU-Pinning, Pin-Format `sha256/<base64>`), `HueBridgeClient`, `HuePairingClient`/`HueDiscoveryClient`/`HostValidator`, `HueCommandEncoder`, `HueSnapshotMapper` (inkl. Szenen-Vorschau), `HueController` (gemeinsame Befehlslogik für Server und App).
   - `valve/`: `BleRadio`/`GattConnector`/`GattLink`, `ShellyRpcChannel`, `ShellyValveClient`, `Advertisements` (BTHome, Kandidaten), `ValveError`/`ValveException`. Bei `UNREACHABLE` (Verbindungsaufbau oder Abbruch mitten in der Sitzung) läuft die Sitzung einmal neu, die Motor-Kalibrierung nur bei gescheitertem Verbindungsaufbau. Öffnung (`TRV.SetConfig enable=false` + `TRV.SetPosition`) Kindersicherung (`Sys.SetConfig ui.lock`, Lesen über `Sys.GetConfig`) und Motor-Kalibrierung (`TRV.Calibrate`, Verbindung schließen, `calibrationSettleMs` warten, Status über neue Verbindung, weil das Thermostat währenddessen trennt) in `ShellyValveClient`; Methodennamen laut Shelly-Doku, am echten Gerät ungeprüft. Heizstufen: `setStage` setzt `min_valve_position` und 4 °C; `setTarget`/`setPosition` setzen die Mindestöffnung auf 0; jeder Status liest zusätzlich `TRV.GetConfig` (`ValveStatusDto.mode`/`stage`, `HeatingStage` in `shared`; 4 °C ohne Mindestöffnung = Stufe 0). Ob das Ventil die Mindestöffnung auch oberhalb der Solltemperatur hält, ist am Gerät ungeprüft.
-  - `sensor/`: `Bthome`, `SensorParsers` (SwitchBot Contact, BTHome-Klima); dauerhafte Funkmeldungen über `BleRadio.advertisements()`.
+  - `sensor/`: `Bthome`, `SensorParsers` (SwitchBot Contact, BTHome-Klima), `ShellySensorClock` (Uhr des H&T Display per GATT); dauerhafte Funkmeldungen über `BleRadio.advertisements()`. `valve/ClockTime` liefert Zeit und Zeitzonen-Versatz (`Sys.SetTime`).
 - Server (`server/.../server/`): `Main.kt`/`Bootstrap.kt`, `config/`, `persistence/` (Migrationen v1–v3, `HistoryRepositories.kt`, `SensorRepositories.kt`), `sensor/` (`SensorService`, `ExternalTemperatureFeeder`), `heating/HeatingLockService` (implementiert `HeatingGuard` aus `ValveService`; alle Heizbefehle laufen darüber; 3 Minuten Schonfrist nach dem Start, merkt eine vorher aktive Kindersicherung), `hue/HueService` (nutzt `HueController`, `snapshots`-Flow bei jeder Änderung), `valve/` (`BluezBleRadio` liest Geräte samt RSSI während der laufenden Suche, `ServiceData.kt` entpackt die D-Bus-`Variant`-Werte der BTHome-Daten; `PairingAgent` bestätigt als `NoInputNoOutput`-Agent nur das gerade vom Server gekoppelte Gerät, Ventil-Fehler werden in `api/ApiModule.kt` geloggt, `ValveService` mit `ValveSampleSink`), `history/` (`HistoryService`: Aufzeichnung + Berichte, Lebenszeichen `history.aliveAt` alle 5 Minuten, Lücken nach Neustart als Level −1, `HistoryCalculator`/`HistoryWindow`: Buckets in Server-Zeitzone), `routine/`, `events/`, `api/`.
 - App (`app/src/main/java/com/wafflehq/lightdeck/`, Basis Lightdeck/HomeDeck):
   - Verbindungswahl: `data/connection/ControlRouting.kt` (`ConnectionMode` AUTO/SERVER/DIRECT in `SettingsRepository`, AUTO bevorzugt direkt, `RouteState` mit 60 s Direkt-Pause nach Verbindungsfehler, `allowsFallback`), `RoutedHueGateway`, `HueRouting` (liefert `Flow<HueBridgeApi?>`).
@@ -31,7 +31,7 @@ Gradle 9.9.1 (Wrapper `gradlew` → `gradlew_` im systemd-Slice wie base-project
   - Thermostate: `data/trv/ThermostatControl.kt` (direkt per `ShellyValveClient`, Server per API, `RoutedThermostatControl` je Adresse), `ThermostatClient` (Mutex, Widget-Listener, merkt letzte Solltemperatur und Batterie je Adresse in `TrvSettingsRepository`), `ThermostatDirectory` (Handy-Thermostat aus `TrvSettingsRepository` + Server-Ventile, Auswahl), `AndroidTrvRadio` als `GattConnector`.
   - Heizsperren im Direktweg: `GuardedThermostatControl` + `data/trv/HeatingLocks.kt` (Server-Stand, DataStore `heating_locks` als Cache, Offline-Auswertung per BLE).
   - Server-API: `data/api/*`, `data/connection/ServerConnection.kt` (Token AES-GCM).
-  - UI: Lightdeck-Seiten (Zuhause, Gruppe, Heizung, Sensoren, Statistik (lokal), Einrichtung, Widgets) plus Server-Seiten (Lichter, Routinen, Editor, Ereignisse, Verlauf, Tür-/Klimasensoren, Heizsperren, Server-Einstellungen, Verbindungsart).
+  - UI: Lightdeck-Seiten (Zuhause, Gruppe, Heizung, Sensoren, Statistik (lokal), Einrichtung, Widgets) plus Server-Seiten (Lichter, Routinen, Editor, Ereignisse, Verlauf, Tür-/Klimasensoren, Heizsperren, Einstellungen).
 
 ## Implementierungsstand
 
@@ -39,7 +39,7 @@ Gradle 9.9.1 (Wrapper `gradlew` → `gradlew_` im systemd-Slice wie base-project
 |---|---|---|
 | Server: Betrieb, Persistenz, Hue, Ventile, Routinen, Ereignisse, Verlauf, REST | fertig | `server/...`, `core/...`, `shared/...`, `deploy/*`, `Makefile` (deploy, health, status, logs, restart, token; Zielrechner in ignorierter `deploy.local.mk`) |
 | Gemeinsame Protokoll-Clients | fertig | `core/src/main/...` |
-| App: Verbindungsart Auto/Server/Direkt mit Fallback | fertig | `data/connection/*`, `data/hue/*`, `di/AppModule.kt`, `ui/settings/ConnectionModeScreen.kt` |
+| App: Verbindungsart Auto/Server/Direkt mit Fallback | fertig | `data/connection/*`, `data/hue/*`, `di/AppModule.kt`, `ui/settings/ConnectionModeScreen.kt` (Seite „Verbindung“) |
 | App: Zuhause, Gruppen, Presets, Licht-Widgets, Statistik, Benachrichtigungen | fertig | `ui/home/*`, `ui/group/*`, `ui/widget/*`, `ui/statistics/*`, `data/history/*`, `data/widget/*`, `data/db/*` |
 | App: Direkte Bridge-Einrichtung | fertig | `ui/setup/*`, `data/repository/BridgePairing.kt`, `data/settings/BridgeSettingsRepository.kt` |
 | App: Heizung (mehrere Thermostate, Handy/Server, Ventil-Kalibrierung), Heizungs-Widget | fertig | `ui/heating/*` (Kalibrierung: `ValveCalibration.kt`), `data/trv/*`, `data/widget/HeatingWidgetSync.kt`, `di/TrvModule.kt` |
@@ -47,8 +47,12 @@ Gradle 9.9.1 (Wrapper `gradlew` → `gradlew_` im systemd-Slice wie base-project
 | App: Sensoren (inkl. Empfindlichkeit, Teilsensoren) | fertig | `ui/sensors/*` |
 | App: Lichter (alle Fähigkeiten), Routinen + KI, Ereignisse, Server-Verlauf | fertig | `ui/lights/*`, `ui/routines/*`, `ui/events/*`, `ui/history/*`, `domain/light/*`, `domain/routine/*` |
 | Tür- und Klimasensoren | fertig (Hardware ungeprüft) | `core/.../sensor/*`, `server/.../sensor/*`, `ui/blesensors/*`, `ui/history/*` |
+| Dashboard (Startseite, Karten anpassbar, Fensterkarte), interaktive Diagramme, Temperaturfarben | fertig | `ui/home/Dashboard*.kt`, `domain/dashboard/DashboardLayout.kt` (Reihenfolge, Karten- und Einzelelement-Sichtbarkeit, Speicherung in `SettingsRepository.dashboardLayout`; Widget liest sie in `ui/widget/DashboardWidget.kt`, Änderungen aktualisieren das Widget über `HomeViewModel`), `domain/climate/TemperatureScale.kt`, `ui/statistics/{ChartSelection,LineChart,StatisticsCharts}.kt`, `ui/theme/Theme.kt` (`temperatureColors`) |
+| Widgets Dashboard und Heizstufe (mit Popup) | fertig | `ui/widget/{DashboardWidget,HeatingStageWidget,HeatingStageActivity}.kt`, `ui/heating/HeatingStagePopup.kt`, `data/widget/Dashboard*.kt`, `domain/widget/{DashboardWidgetState,HeatingIcon}.kt` |
+| Effektive Temperatur und Temperatur am Ventil (`ValveDto.externalCelsius`) | fertig | `server/.../ExternalTemperatureFeeder.kt`, `ThermostatDirectory.roomTemperature`, `ui/heating/*`, `data/widget/*` |
+| Sensoren am Handy (vom Server übernommen), Uhr stellen, Thermostat zusätzlich am Handy koppeln | fertig (Hardware ungeprüft) | `data/sensor/SensorRegistry.kt`, `ui/blesensors/*`, `ui/heating/*`, `core/.../ShellySensorClock.kt`, `core/.../ClockTime.kt` |
 | Heizsperren, externer Raumfühler | fertig (Hardware ungeprüft) | `shared/.../heating/*`, `server/.../heating/*`, `data/trv/HeatingLocks.kt`, `ui/locks/*`, `ui/heating/*` |
-| App: Einstellungen (Server, Verbindungsart, Bridges, Optionen, Anzeige, Farben, Gemini, Lizenzen) | fertig | `ui/settings/*`, `ui/navigation/AppNavHost.kt`, `ui/components/AppDrawer.kt` |
+| App: Einstellungen (Verbindung, Hue Bridge, Server & Standort, Anzeige mit Farben, Gemini, Über die App) | fertig | `ui/settings/*`, `ui/navigation/AppNavHost.kt`, `ui/components/AppDrawer.kt` |
 | Theme, Navbar-Collapse | fertig | `ui/theme/*`, `verify-theme.sh`, `theme-hashes.sha256`, `styling-exceptions.md` |
 
 ## Tests

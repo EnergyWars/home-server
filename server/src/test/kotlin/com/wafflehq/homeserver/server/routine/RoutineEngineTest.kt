@@ -1,5 +1,6 @@
 package com.wafflehq.homeserver.server.routine
 
+import com.wafflehq.homeserver.shared.routine.RoutineBranchDto
 import com.wafflehq.homeserver.shared.routine.ValveStageAction
 import com.wafflehq.homeserver.server.events.EventBus
 import com.wafflehq.homeserver.server.events.HomeEvent
@@ -18,6 +19,7 @@ import com.wafflehq.homeserver.server.persistence.ValveRepository
 import com.wafflehq.homeserver.core.testutil.FakeBleRadio
 import com.wafflehq.homeserver.core.testutil.FakeHueApi
 import com.wafflehq.homeserver.server.testutil.MutableTime
+import com.wafflehq.homeserver.server.TimeSource
 import com.wafflehq.homeserver.server.testutil.VirtualTime
 import com.wafflehq.homeserver.server.testutil.migratedDatabase
 import com.wafflehq.homeserver.core.valve.ShellyValveClient
@@ -153,6 +155,76 @@ class RoutineEngineTest {
     }
 
     private fun at(hour: Int, minute: Int, day: Int = 7) = ZonedDateTime.of(2026, 12, day, hour, minute, 0, 0, BERLIN)
+
+    @Test
+    fun `each variant is gated by its own conditions`() = runTest {
+        val h = harness()
+        h.engine.start(backgroundScope)
+        runCurrent()
+        state.snapshot = HomeSnapshotDto(lights = listOf(LightDto("l1", null, "Lampe", on = false)))
+        h.repository.create(
+            RoutineDto(
+                name = "variants",
+                triggers = listOf(TimeTrigger("07:00")),
+                conditions = listOf(LightStateCondition(TargetType.LIGHT, "l1", true)),
+                branches = listOf(
+                    RoutineBranchDto(
+                        listOf(ContactTrigger("c1", true)),
+                        listOf(LightStateCondition(TargetType.LIGHT, "l1", false)),
+                    ),
+                ),
+                actions = listOf(on),
+            ),
+        )
+        h.engine.reload()
+
+        h.engine.tick(at(7, 0))
+        runCurrent()
+        assertTrue(executor.executed.isEmpty())
+
+        bus.publish(HomeEvent.ContactChanged("c1", "Fenster", true, ORIGIN))
+        runCurrent()
+        assertEquals(1, executor.executed.size)
+
+        state.snapshot = HomeSnapshotDto(lights = listOf(LightDto("l1", null, "Lampe", on = true)))
+        bus.publish(HomeEvent.ContactChanged("c1", "Fenster", true, ORIGIN))
+        runCurrent()
+        assertEquals(1, executor.executed.size)
+        h.engine.tick(at(7, 0, day = 8))
+        runCurrent()
+        assertEquals(2, executor.executed.size)
+    }
+
+    @Test
+    fun `a delayed variant keeps its conditions and a blocked trigger does not cancel a run`() = runTest {
+        val h = harness()
+        h.engine.start(backgroundScope)
+        runCurrent()
+        state.snapshot = HomeSnapshotDto(lights = listOf(LightDto("l1", null, "Lampe", on = false)))
+        h.repository.create(
+            RoutineDto(
+                name = "variants",
+                triggers = listOf(MotionTrigger("m1")),
+                branches = listOf(
+                    RoutineBranchDto(
+                        listOf(ContactTrigger("c1", true, 1)),
+                        listOf(LightStateCondition(TargetType.LIGHT, "l1", true)),
+                    ),
+                ),
+                actions = listOf(on, DelayAction(120), off),
+            ),
+        )
+        h.engine.reload()
+
+        bus.publish(HomeEvent.MotionChanged("m1", "Flur", true, ORIGIN))
+        runCurrent()
+        bus.publish(HomeEvent.ContactChanged("c1", "Fenster", true, ORIGIN))
+        runCurrent()
+        advanceTimeBy(121_000)
+        runCurrent()
+
+        assertEquals(listOf<ActionDto>(on, off), executor.executed)
+    }
 
     @Test
     fun `contact humidity and brightness triggers run routines`() = runTest {
@@ -396,6 +468,29 @@ class RoutineEngineTest {
         h.engine.tick(at(7, 15))
         runCurrent()
         assertEquals(3, executor.executed.size)
+    }
+
+    @Test
+    fun `scheduler keeps running after a failed check`() = runTest {
+        val h = harness()
+        var failures = 1
+        val flaky = object : TimeSource by h.time {
+            override fun localNow(): ZonedDateTime {
+                if (failures-- > 0) error("clock unavailable")
+                return h.time.localNow()
+            }
+        }
+        h.add(listOf(IntervalTrigger(1)))
+        val engine = RoutineEngine(h.repository, executor, ConditionEvaluator(state, h.sun, h.time), h.sun, bus, flaky)
+        engine.start(backgroundScope)
+
+        advanceTimeBy(31_000)
+        runCurrent()
+        assertEquals(0, executor.executed.size)
+        advanceTimeBy(60_000)
+        runCurrent()
+
+        assertEquals(1, executor.executed.size)
     }
 
     @Test

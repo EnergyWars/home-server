@@ -236,5 +236,6 @@ class ThermostatHarness(
         listener,
         direct,
         settings,
+        directory::roomTemperature,
     )
 }

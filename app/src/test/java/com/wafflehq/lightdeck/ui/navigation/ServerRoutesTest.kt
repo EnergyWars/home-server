@@ -1,7 +1,8 @@
 package com.wafflehq.lightdeck.ui.navigation
 
 import com.wafflehq.lightdeck.ui.settings.ConnectionModeViewModel
-import com.wafflehq.lightdeck.ui.settings.ConnectionModeRoute
+import com.wafflehq.lightdeck.ui.settings.ConnectionSettingsRoute
+import com.wafflehq.lightdeck.testutil.plural
 import com.wafflehq.lightdeck.ui.settings.CONNECTION_ROUTE_TAG
 import com.wafflehq.lightdeck.data.connection.RouteState
 import com.wafflehq.lightdeck.data.connection.ConnectionMode
@@ -40,9 +41,8 @@ import com.wafflehq.lightdeck.ui.routines.RoutineEditorViewModel
 import com.wafflehq.lightdeck.ui.routines.RoutinesRoute
 import com.wafflehq.lightdeck.ui.routines.RoutinesTags
 import com.wafflehq.lightdeck.ui.routines.RoutinesViewModel
-import com.wafflehq.lightdeck.ui.settings.BridgeRoute
+import com.wafflehq.lightdeck.ui.settings.ServerBridgeRoute
 import com.wafflehq.lightdeck.ui.settings.BridgeViewModel
-import com.wafflehq.lightdeck.ui.settings.ServerConnectionRoute
 import com.wafflehq.lightdeck.ui.settings.ServerConnectionViewModel
 import com.wafflehq.lightdeck.ui.settings.ServerOptionsRoute
 import com.wafflehq.lightdeck.ui.settings.ServerOptionsViewModel
@@ -73,14 +73,19 @@ class ServerRoutesTest {
     private val store = ServerConnectionStore(FakePreferencesDataStore(), PlainCipher)
 
     @Test
-    fun `connection mode route switches the mode`() {
+    fun `connection page switches the mode and the refresh interval`() {
         val settings = SettingsRepository(FakePreferencesDataStore())
-        rule.setThemedContent { ConnectionModeRoute({}, ConnectionModeViewModel(settings, RouteState())) }
+        val server = ServerConnectionViewModel(store, { ServerTestData.status }, repository)
+        rule.setThemedContent { ConnectionSettingsRoute({}, ConnectionModeViewModel(settings, RouteState()), server) }
         rule.onNodeWithTag(CONNECTION_ROUTE_TAG).assertExists()
         rule.onNodeWithText(string(R.string.connection_mode_auto)).performClick()
         rule.onNodeWithText(string(R.string.connection_mode_direct)).performClick()
         rule.waitUntil(5_000) { runBlocking { settings.connectionMode.first() } == ConnectionMode.DIRECT }
         rule.onNodeWithText(string(R.string.connection_mode_direct_sub)).assertExists()
+
+        rule.onNodeWithText(plural(R.plurals.settings_poll_interval_value, SettingsRepository.POLL_INTERVAL_DEFAULT)).tap()
+        rule.onNodeWithText(plural(R.plurals.settings_poll_interval_value, 10)).performClick()
+        rule.waitUntil(5_000) { runBlocking { settings.pollIntervalSeconds.first() } == 10 }
     }
 
     @Test
@@ -136,7 +141,8 @@ class ServerRoutesTest {
     @Test
     fun `connection route probes server`() {
         val viewModel = ServerConnectionViewModel(store, { ServerTestData.status }, repository)
-        rule.setThemedContent { ServerConnectionRoute({}, viewModel) }
+        val mode = ConnectionModeViewModel(SettingsRepository(FakePreferencesDataStore()), RouteState())
+        rule.setThemedContent { ConnectionSettingsRoute({}, mode, viewModel) }
 
         viewModel.setUrl("pi")
         viewModel.setToken("t".repeat(24))
@@ -147,7 +153,7 @@ class ServerRoutesTest {
 
     @Test
     fun `bridge and options routes`() {
-        rule.setThemedContent { BridgeRoute({}, BridgeViewModel(api, repository)) }
+        rule.setThemedContent { ServerBridgeRoute(BridgeViewModel(api, repository)) }
         rule.onNodeWithTag(SettingsTags.DISCOVER).tap()
         assertTrue(api.calls.contains("discoverBridges"))
     }

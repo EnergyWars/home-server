@@ -565,4 +565,82 @@ class HeatingViewModelTest {
         assertTrue(radio.links.isEmpty())
         assertFalse(viewModel.uiState.value.valveCalibrationStarted)
     }
+
+    @Test
+    fun `server thermostat can additionally be paired with the phone`() = runTest {
+        val api = FakeHomeServerApi().apply { valveList = listOf(ServerTestData.valve.copy(address = TRV_ADDRESS)) }
+        val server = ThermostatHarness(radio, listener, settings, api, ConnectionMode.AUTO, TestServerConnection)
+        val viewModel = HeatingViewModel(radio, server.client, settings, server.directory, api, server.locks)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.canPairPhone)
+
+        viewModel.pairPhone()
+        runCurrent()
+        radio.advertisements.emit(trvAdvertisement())
+        advanceUntilIdle()
+
+        assertEquals(listOf(TRV_ADDRESS), radio.bonded)
+        assertEquals(TRV_ADDRESS, settings.device.first()?.address)
+        assertFalse(viewModel.uiState.value.canPairPhone)
+        assertNull(viewModel.uiState.value.pairingAddress)
+    }
+
+    @Test
+    fun `phone pairing fails when the thermostat is not found`() = runTest {
+        val api = FakeHomeServerApi().apply { valveList = listOf(ServerTestData.valve.copy(address = TRV_ADDRESS)) }
+        val server = ThermostatHarness(radio, listener, settings, api, ConnectionMode.AUTO, TestServerConnection)
+        val viewModel = HeatingViewModel(radio, server.client, settings, server.directory, api, server.locks)
+        advanceUntilIdle()
+
+        viewModel.pairPhone()
+        advanceUntilIdle()
+
+        assertEquals(ValveError.UNREACHABLE, viewModel.uiState.value.failure?.error)
+        assertTrue(radio.bonded.isEmpty())
+        assertNull(settings.device.first())
+    }
+
+    @Test
+    fun `the linked room sensor provides the effective temperature`() = runTest {
+        val valve = ServerTestData.valve.copy(address = TRV_ADDRESS, externalSensor = "11:22:33:44:55:66", externalCelsius = 17.5)
+        val api = FakeHomeServerApi().apply { valveList = listOf(valve) }
+        val server = ThermostatHarness(radio, listener, settings, api, ConnectionMode.AUTO, TestServerConnection)
+        val viewModel = HeatingViewModel(radio, server.client, settings, server.directory, api, server.locks)
+        advanceUntilIdle()
+
+        assertEquals(17.5, viewModel.uiState.value.effectiveCelsius)
+        assertEquals(17.5, server.directory.roomTemperature(TRV_ADDRESS))
+
+        api.valveList = listOf(valve.copy(externalSensor = null, externalCelsius = null))
+        server.directory.refresh()
+        advanceUntilIdle()
+        assertNull(server.directory.roomTemperature(TRV_ADDRESS))
+        assertEquals(viewModel.uiState.value.status?.currentCelsius, viewModel.uiState.value.effectiveCelsius)
+    }
+
+    @Test
+    fun `climate refresh updates the server valve status`() = runTest {
+        val valve = ServerTestData.valve.copy(address = TRV_ADDRESS)
+        val api = FakeHomeServerApi().apply { valveList = listOf(valve) }
+        val server = ThermostatHarness(radio, listener, settings, api, ConnectionMode.AUTO, TestServerConnection)
+        val viewModel = HeatingViewModel(radio, server.client, settings, server.directory, api, server.locks)
+        advanceUntilIdle()
+
+        api.valveList = listOf(valve.copy(status = valve.status?.copy(valvePercent = 77)))
+        viewModel.refreshClimate()
+        advanceUntilIdle()
+
+        assertEquals(77, viewModel.uiState.value.status?.valvePercent)
+    }
+
+    @Test
+    fun `clock of the thermostat is set over bluetooth`() = runTest {
+        val viewModel = pairedViewModel()
+
+        viewModel.syncClock()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.clockSynced)
+        assertTrue("Sys.SetTime" in radio.thermostat.methods)
+    }
 }

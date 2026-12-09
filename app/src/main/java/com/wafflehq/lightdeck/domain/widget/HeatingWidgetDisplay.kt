@@ -18,8 +18,11 @@ data class HeatingWidgetState(
     val minValvePercent: Int? = null,
     val thermostatEnabled: Boolean = true,
     val batteryPercent: Int? = null,
+    val roomCelsius: Double? = null,
+    val pendingStage: Int? = null,
+    val valvePercent: Int? = null,
 ) {
-    val hasPendingCommand: Boolean get() = pendingTarget != null || pendingBoost != null
+    val hasPendingCommand: Boolean get() = pendingTarget != null || pendingBoost != null || pendingStage != null
 }
 
 enum class HeatingWidgetStatus {
@@ -73,9 +76,14 @@ data class HeatingWidgetDisplay(
                 thermostatEnabled = state.thermostatEnabled,
             )
             val leaving = state.pendingTarget != null
+            val requested = state.pendingStage?.let(HeatingStage::ofLevel)
             return HeatingWidgetDisplay(
-                mode = if (leaving) HeatingMode.TEMPERATURE else confirmed.mode,
-                stage = confirmed.stage.takeUnless { leaving },
+                mode = when {
+                    requested != null -> HeatingMode.STAGE
+                    leaving -> HeatingMode.TEMPERATURE
+                    else -> confirmed.mode
+                },
+                stage = requested ?: confirmed.stage.takeUnless { leaving },
                 batteryPercent = battery,
                 status = when {
                     state.hasPendingCommand -> HeatingWidgetStatus.SENDING
@@ -83,7 +91,7 @@ data class HeatingWidgetDisplay(
                     else -> HeatingWidgetStatus.READY
                 },
                 targetCelsius = state.pendingTarget ?: state.targetCelsius,
-                currentCelsius = state.currentCelsius,
+                currentCelsius = state.roomCelsius ?: state.currentCelsius,
                 boostActive = state.pendingBoost ?: state.boostActive,
                 updatedAt = state.updatedAt,
             )

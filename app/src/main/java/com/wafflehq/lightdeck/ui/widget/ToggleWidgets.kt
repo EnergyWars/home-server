@@ -194,7 +194,8 @@ class GlanceWidgets(private val context: Context) : WidgetRefresher, WidgetPrese
 
     override suspend fun anyPlaced(): Boolean {
         val manager = GlanceAppWidgetManager(context)
-        return manager.getGlanceIds(CeilingWidget::class.java).isNotEmpty() ||
+        return manager.getGlanceIds(DashboardWidget::class.java).isNotEmpty() ||
+            manager.getGlanceIds(CeilingWidget::class.java).isNotEmpty() ||
             manager.getGlanceIds(DeskWidget::class.java).isNotEmpty()
     }
 }

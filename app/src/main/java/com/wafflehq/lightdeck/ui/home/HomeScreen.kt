@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -85,16 +86,30 @@ fun HomeRoute(
     viewModel: HomeViewModel = hiltViewModel(),
     heatingViewModel: HeatingViewModel = hiltViewModel(),
     onOpenHeating: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
 ) {
     val heatingState by heatingViewModel.uiState.collectAsStateWithLifecycle()
     val heatingActions = rememberHeatingActions(heatingViewModel)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val dashboardLayout by viewModel.dashboardLayout.collectAsStateWithLifecycle()
+    var editingDashboard by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner, viewModel) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.autoRefresh() }
     }
+    LaunchedEffect(lifecycleOwner, heatingViewModel) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { heatingViewModel.keepClimateFresh() }
+    }
     ErrorSnackbarEffect(viewModel.errors, snackbarHostState)
+    if (editingDashboard) {
+        DashboardEditDialog(
+            layout = dashboardLayout,
+            state = DashboardState.of(state, heatingState),
+            onChange = viewModel::updateDashboardLayout,
+            onDismiss = { editingDashboard = false },
+        )
+    }
     HomeScreen(
         state = state,
         actions = HomeActions(
@@ -111,7 +126,18 @@ fun HomeRoute(
         onOpenMenu = onOpenMenu,
         onNavigateHome = onNavigateHome,
         onOpenSettings = onOpenSettings,
+        onEditDashboard = { editingDashboard = true },
         heating = { HeatingSection(heatingState, heatingActions, onOpenHeating) },
+        dashboard = {
+            DashboardSection(
+                state = DashboardState.of(state, heatingState),
+                onOpenClimate = onOpenHistory,
+                onOpenHeating = onOpenHeating,
+                onAllLights = viewModel::setAllOn,
+                onRoom = viewModel::setGroupOn,
+                layout = dashboardLayout,
+            )
+        },
     )
 }
 
@@ -123,7 +149,9 @@ fun HomeScreen(
     onOpenMenu: () -> Unit,
     onNavigateHome: () -> Unit,
     onOpenSettings: () -> Unit,
+    onEditDashboard: () -> Unit = {},
     heating: @Composable () -> Unit = {},
+    dashboard: @Composable () -> Unit = {},
 ) {
     AppHeaderScaffold(
         title = stringResource(R.string.header_home),
@@ -133,6 +161,13 @@ fun HomeScreen(
         onOpenSettings = onOpenSettings,
         snackbarHost = { AppSnackbarHost(snackbarHostState) },
         actions = {
+            AppIconButton(
+                icon = Icons.Outlined.Tune,
+                contentDescription = stringResource(R.string.dashboard_edit),
+                role = AppButtonRole.Neutral,
+                onClick = onEditDashboard,
+                modifier = Modifier.testTag(EDIT_DASHBOARD_TAG),
+            )
             if (state is HomeUiState.Ready) {
                 AppIconButton(
                     icon = Icons.Outlined.Refresh,
@@ -144,7 +179,7 @@ fun HomeScreen(
             }
         },
     ) { padding ->
-        HomeContent(state, actions, padding, heating)
+        HomeContent(state, actions, padding, heating, dashboard)
     }
 }
 
@@ -154,6 +189,7 @@ private fun HomeContent(
     actions: HomeActions,
     padding: PaddingValues,
     heating: @Composable () -> Unit,
+    dashboard: @Composable () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag(HOME_LIST_TAG),
@@ -165,6 +201,7 @@ private fun HomeContent(
         ),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.lg),
     ) {
+        item(key = "dashboard") { dashboard() }
         item(key = "lights_label") { SectionLabel(stringResource(R.string.home_section_lights)) }
         when (state) {
             HomeUiState.Loading -> item(key = "loading") { LoadingContent() }
@@ -295,6 +332,7 @@ private fun GroupControlCard(card: GroupCard, actions: HomeActions) {
     }
 }
 
+const val EDIT_DASHBOARD_TAG = "edit_dashboard"
 const val HOME_LIST_TAG = "home_list"
 const val ALL_CARD_TAG = "all_card"
 const val ALL_SWITCH_TAG = "all_switch"

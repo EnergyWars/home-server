@@ -60,6 +60,7 @@ data class ValveDto(
     val lastError: String? = null,
     val lockedBy: List<String> = emptyList(),
     val externalSensor: String? = null,
+    val externalCelsius: Double? = null,
 )
 
 @Serializable

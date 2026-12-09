@@ -79,9 +79,12 @@ object EditorTags {
     const val ITEM_TYPE = "item_type"
     const val ITEM_SAVE = "item_save"
     const val ITEM_CANCEL = "item_cancel"
-    fun add(section: Section) = "editor_add_${section.name}"
-    fun item(section: Section, index: Int) = "editor_item_${section.name}_$index"
-    fun remove(section: Section, index: Int) = "editor_remove_${section.name}_$index"
+    const val ADD_BRANCH = "editor_add_branch"
+    fun removeBranch(branch: Int) = "editor_remove_branch_$branch"
+    fun add(section: Section, branch: Int = 0) = "editor_add_${section.name}${suffix(branch)}"
+    fun item(section: Section, index: Int, branch: Int = 0) = "editor_item_${section.name}_$index${suffix(branch)}"
+    fun remove(section: Section, index: Int, branch: Int = 0) = "editor_remove_${section.name}_$index${suffix(branch)}"
+    private fun suffix(branch: Int) = if (branch == 0) "" else "_branch$branch"
     fun up(index: Int) = "editor_up_$index"
     fun down(index: Int) = "editor_down_$index"
 }
@@ -100,6 +103,11 @@ data class EditorActions(
     val onGenerate: (String) -> Unit = {},
     val onDismissAiError: () -> Unit = {},
     val onDismissError: () -> Unit = {},
+    val onAddBranch: () -> Unit = {},
+    val onRemoveBranch: (Int) -> Unit = {},
+    val onBranchTrigger: (Int, Int?, TriggerDto) -> Unit = { _, _, _ -> },
+    val onBranchCondition: (Int, Int?, ConditionDto) -> Unit = { _, _, _ -> },
+    val onBranchRemove: (Int, Section, Int) -> Unit = { _, _, _ -> },
 )
 
 @Composable
@@ -133,13 +141,18 @@ fun RoutineEditorRoute(onBack: () -> Unit, viewModel: RoutineEditorViewModel = h
             onGenerate = viewModel::generate,
             onDismissAiError = viewModel::dismissAiError,
             onDismissError = viewModel::dismissError,
+            onAddBranch = { viewModel.addBranch() },
+            onRemoveBranch = { viewModel.removeBranch(it) },
+            onBranchTrigger = { branch, index, trigger -> viewModel.putBranchTrigger(branch, index, trigger) },
+            onBranchCondition = { branch, index, condition -> viewModel.putBranchCondition(branch, index, condition) },
+            onBranchRemove = { branch, section, index -> viewModel.removeBranchItem(branch, section, index) },
         ),
     )
 }
 
 private sealed interface Editing {
-    data class Trigger(val index: Int?, val item: TriggerDto) : Editing
-    data class Condition(val index: Int?, val item: ConditionDto) : Editing
+    data class Trigger(val index: Int?, val item: TriggerDto, val branch: Int) : Editing
+    data class Condition(val index: Int?, val item: ConditionDto, val branch: Int) : Editing
     data class Action(val index: Int?, val item: ActionDto) : Editing
 }
 
@@ -189,19 +202,38 @@ fun RoutineEditorContent(
                 stringResource(R.string.editor_cooldown), routine.cooldownSeconds, { it?.let { value -> actions.onCooldown(value.toInt()) } },
                 decimal = false, tag = EditorTags.COOLDOWN,
             )
-            ItemSection(
-                section = Section.TRIGGER, title = R.string.editor_triggers, hint = R.string.editor_triggers_hint,
-                items = routine.triggers.map(describer::trigger),
-                onAdd = { editing = Editing.Trigger(null, RoutineTemplates.triggers.first().create(refs)) },
-                onEdit = { editing = Editing.Trigger(it, routine.triggers[it]) },
-                onRemove = { actions.onRemove(Section.TRIGGER, it) },
-            )
-            ItemSection(
-                section = Section.CONDITION, title = R.string.editor_conditions, hint = R.string.editor_conditions_hint,
-                items = routine.conditions.map(describer::condition),
-                onAdd = { editing = Editing.Condition(null, RoutineTemplates.conditions.first().create(refs)) },
-                onEdit = { editing = Editing.Condition(it, routine.conditions[it]) },
-                onRemove = { actions.onRemove(Section.CONDITION, it) },
+            routine.allBranches.forEachIndexed { branch, entry ->
+                if (routine.branches.isNotEmpty()) {
+                    BranchHeader(branch) { actions.onRemoveBranch(branch) }
+                }
+                ItemSection(
+                    section = Section.TRIGGER, title = R.string.editor_triggers, hint = R.string.editor_triggers_hint,
+                    items = entry.triggers.map(describer::trigger),
+                    onAdd = { editing = Editing.Trigger(null, RoutineTemplates.triggers.first().create(refs), branch) },
+                    onEdit = { editing = Editing.Trigger(it, entry.triggers[it], branch) },
+                    onRemove = {
+                        if (branch == 0) actions.onRemove(Section.TRIGGER, it) else actions.onBranchRemove(branch, Section.TRIGGER, it)
+                    },
+                    branch = branch,
+                )
+                ItemSection(
+                    section = Section.CONDITION, title = R.string.editor_conditions, hint = R.string.editor_conditions_hint,
+                    items = entry.conditions.map(describer::condition),
+                    onAdd = { editing = Editing.Condition(null, RoutineTemplates.conditions.first().create(refs), branch) },
+                    onEdit = { editing = Editing.Condition(it, entry.conditions[it], branch) },
+                    onRemove = {
+                        if (branch == 0) actions.onRemove(Section.CONDITION, it) else actions.onBranchRemove(branch, Section.CONDITION, it)
+                    },
+                    branch = branch,
+                )
+            }
+            AppButton(
+                text = stringResource(R.string.editor_add_branch),
+                role = AppButtonRole.Primary,
+                variant = AppButtonVariant.Outlined,
+                leadingIcon = Icons.Outlined.Add,
+                onClick = actions.onAddBranch,
+                modifier = Modifier.fillMaxWidth().testTag(EditorTags.ADD_BRANCH),
             )
             ItemSection(
                 section = Section.ACTION, title = R.string.editor_actions, hint = R.string.editor_actions_hint,
@@ -215,11 +247,11 @@ fun RoutineEditorContent(
     }
     when (val current = editing) {
         is Editing.Trigger -> ItemDialog(R.string.editor_triggers, RoutineTemplates.triggers, current.item, refs, {
-            actions.onTrigger(current.index, it)
+            if (current.branch == 0) actions.onTrigger(current.index, it) else actions.onBranchTrigger(current.branch, current.index, it)
             editing = null
         }, { editing = null }) { item, change -> TriggerFields(item, refs, change) }
         is Editing.Condition -> ItemDialog(R.string.editor_conditions, RoutineTemplates.conditions, current.item, refs, {
-            actions.onCondition(current.index, it)
+            if (current.branch == 0) actions.onCondition(current.index, it) else actions.onBranchCondition(current.branch, current.index, it)
             editing = null
         }, { editing = null }) { item, change -> ConditionFields(item, refs, change) }
         is Editing.Action -> ItemDialog(R.string.editor_actions, RoutineTemplates.actions, current.item, refs, {
@@ -269,6 +301,23 @@ private fun AiCard(configured: Boolean, ai: AiState, actions: EditorActions) {
 }
 
 @Composable
+private fun BranchHeader(branch: Int, onRemove: () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = stringResource(if (branch == 0) R.string.editor_branch_first else R.string.editor_branch_next, branch + 1),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+        if (branch > 0) {
+            AppIconButton(
+                icon = Icons.Outlined.Delete, contentDescription = stringResource(R.string.editor_remove_branch), role = AppButtonRole.Error,
+                onClick = onRemove, modifier = Modifier.testTag(EditorTags.removeBranch(branch)),
+            )
+        }
+    }
+}
+
+@Composable
 internal fun ItemSection(
     section: Section,
     title: Int,
@@ -278,11 +327,12 @@ internal fun ItemSection(
     onEdit: (Int) -> Unit,
     onRemove: (Int) -> Unit,
     onMove: ((Int, Int) -> Unit)? = null,
+    branch: Int = 0,
 ) {
     AppSectionCard(title = stringResource(title)) {
         if (items.isEmpty()) Text(stringResource(hint), style = MaterialTheme.typography.bodySmall)
         items.forEachIndexed { index, text ->
-            AppCard(onClick = { onEdit(index) }, modifier = Modifier.fillMaxWidth().testTag(EditorTags.item(section, index))) {
+            AppCard(onClick = { onEdit(index) }, modifier = Modifier.fillMaxWidth().testTag(EditorTags.item(section, index, branch))) {
                 Row(modifier = Modifier.padding(AppSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     Text(text.resolve(), modifier = Modifier.weight(1f).padding(start = AppSpacing.sm))
                     if (onMove != null) {
@@ -297,7 +347,7 @@ internal fun ItemSection(
                     }
                     AppIconButton(
                         icon = Icons.Outlined.Delete, contentDescription = stringResource(R.string.editor_remove), role = AppButtonRole.Error,
-                        onClick = { onRemove(index) }, modifier = Modifier.testTag(EditorTags.remove(section, index)),
+                        onClick = { onRemove(index) }, modifier = Modifier.testTag(EditorTags.remove(section, index, branch)),
                     )
                 }
             }
@@ -308,7 +358,7 @@ internal fun ItemSection(
             variant = AppButtonVariant.Outlined,
             leadingIcon = Icons.Outlined.Add,
             onClick = onAdd,
-            modifier = Modifier.fillMaxWidth().testTag(EditorTags.add(section)),
+            modifier = Modifier.fillMaxWidth().testTag(EditorTags.add(section, branch)),
         )
     }
 }
@@ -369,7 +419,8 @@ private fun issueText(issue: RoutineIssue): String {
         },
     )
     val position = if (issue.index >= 0) " ${issue.index + 1}" else ""
-    return stringResource(R.string.issue_format, part + position, stringResource(issueCodeLabel(issue.code)))
+    val text = stringResource(R.string.issue_format, part + position, stringResource(issueCodeLabel(issue.code)))
+    return if (issue.branch == 0) text else stringResource(R.string.issue_branch, issue.branch + 1, text)
 }
 
 fun issueCodeLabel(code: RoutineIssueCode): Int = when (code) {

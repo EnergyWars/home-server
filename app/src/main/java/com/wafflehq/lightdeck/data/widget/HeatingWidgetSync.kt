@@ -1,5 +1,7 @@
 package com.wafflehq.lightdeck.data.widget
 
+import com.wafflehq.lightdeck.domain.widget.HeatingWidgetStatus
+import com.wafflehq.homeserver.shared.model.HeatingStage
 import com.wafflehq.lightdeck.data.trv.HeatingLocks
 import com.wafflehq.lightdeck.data.trv.TrvSettingsRepository
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
@@ -35,6 +37,12 @@ class HeatingWidgetListener(
 ) : TrvStatusListener {
     override suspend fun onStatus(status: ValveStatusDto) {
         store.recordStatus(status, clock())
+        host.refresh()
+    }
+
+    override suspend fun onRoomTemperature(celsius: Double?) {
+        if (store.current().roomCelsius == celsius) return
+        store.recordRoomTemperature(celsius)
         host.refresh()
     }
 
@@ -82,6 +90,18 @@ class HeatingWidgetController(
 
     fun onRefresh() = scheduler.refresh()
 
+    suspend fun onStage(stage: HeatingStage) {
+        val accepted = mutex.withLock {
+            val display = display()
+            val allowed = display.showsValues && !(display.status == HeatingWidgetStatus.LOCKED && stage.level > 0)
+            if (allowed) store.requestStage(stage.level)
+            allowed
+        }
+        if (!accepted) return
+        host.refresh()
+        scheduler.send()
+    }
+
     private suspend fun changeTarget(
         allowed: (HeatingWidgetDisplay) -> Boolean,
         change: (Double) -> Double,
@@ -120,6 +140,7 @@ class HeatingWidgetTask(
         val state = store.current()
         if (!state.hasPendingCommand) return
         attempt {
+            state.pendingStage?.let(HeatingStage::ofLevel)?.let { client.setStage(address, it) }
             state.pendingTarget?.let { client.setTarget(address, it) }
             state.pendingBoost?.let { boost ->
                 if (boost) client.startBoost(address, BOOST_SECONDS) else client.stopBoost(address)

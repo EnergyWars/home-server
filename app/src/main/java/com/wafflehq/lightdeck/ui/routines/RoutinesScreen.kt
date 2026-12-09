@@ -28,6 +28,7 @@ import com.wafflehq.lightdeck.domain.common.UiText
 import com.wafflehq.lightdeck.domain.routine.RoutineDescriber
 import com.wafflehq.lightdeck.domain.routine.RoutineReferences
 import com.wafflehq.homeserver.shared.routine.RoutineDto
+import com.wafflehq.homeserver.shared.routine.RoutineRunDto
 import com.wafflehq.lightdeck.ui.components.BusyIndicator
 import com.wafflehq.lightdeck.ui.components.EmptyHint
 import com.wafflehq.lightdeck.ui.components.ErrorBanner
@@ -35,7 +36,9 @@ import com.wafflehq.lightdeck.ui.components.PageScaffold
 import com.wafflehq.lightdeck.ui.components.Shell
 import com.wafflehq.lightdeck.ui.components.resolve
 import com.wafflehq.lightdeck.ui.events.EventTime
+import com.wafflehq.lib.uicore.button.AppButton
 import com.wafflehq.lib.uicore.button.AppButtonRole
+import com.wafflehq.lib.uicore.button.AppButtonVariant
 import com.wafflehq.lib.uicore.button.AppExtendedFab
 import com.wafflehq.lib.uicore.button.AppIconButton
 import com.wafflehq.lib.uicore.components.AppBanner
@@ -138,19 +141,23 @@ private fun RoutineCard(routine: RoutineDto, describer: RoutineDescriber, action
                     modifier = Modifier.testTag(RoutinesTags.toggle(routine.id)),
                 )
             }
-            routine.triggers.forEach { Text(stringResource(R.string.routines_when, describer.trigger(it).resolve()), style = MaterialTheme.typography.bodyMedium) }
-            routine.conditions.forEach { Text(stringResource(R.string.routines_if, describer.condition(it).resolve()), style = MaterialTheme.typography.bodySmall) }
+            routine.allBranches.forEachIndexed { branch, entry ->
+                if (branch > 0) Text(stringResource(R.string.routines_or), style = MaterialTheme.typography.labelSmall)
+                entry.triggers.forEach { Text(stringResource(R.string.routines_when, describer.trigger(it).resolve()), style = MaterialTheme.typography.bodyMedium) }
+                entry.conditions.forEach { Text(stringResource(R.string.routines_if, describer.condition(it).resolve()), style = MaterialTheme.typography.bodySmall) }
+            }
             routine.actions.forEach { Text(stringResource(R.string.routines_then, describer.action(it).resolve()), style = MaterialTheme.typography.bodySmall) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = routine.lastRunAt?.let {
-                        stringResource(R.string.routines_last_run, EventTime.format(it), routine.lastResult.orEmpty())
+                        stringResource(R.string.routines_last_run, EventTime.format(it), resultText(routine.lastResult))
                     } ?: stringResource(R.string.routines_never_run),
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.weight(1f),
                 )
-                AppIconButton(
-                    icon = Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.routines_run), role = AppButtonRole.Primary,
+                AppButton(
+                    text = stringResource(R.string.routines_run), role = AppButtonRole.Primary, variant = AppButtonVariant.Tonal,
+                    leadingIcon = Icons.Outlined.PlayArrow,
                     onClick = { actions.onRun(routine) }, modifier = Modifier.testTag(RoutinesTags.run(routine.id)),
                 )
                 AppIconButton(
@@ -161,3 +168,7 @@ private fun RoutineCard(routine: RoutineDto, describer: RoutineDescriber, action
         }
     }
 }
+
+@Composable
+private fun resultText(result: String?): String =
+    if (result == RoutineRunDto.RESULT_OK) stringResource(R.string.routines_result_ok) else result.orEmpty()

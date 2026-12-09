@@ -48,6 +48,7 @@ data class HeatingUiState(
     val thermostats: List<Thermostat> = emptyList(),
     val selected: Thermostat? = null,
     val usesServer: Boolean = false,
+    val usesPhone: Boolean = true,
     val searching: Boolean = false,
     val searched: Boolean = false,
     val candidates: List<TrvCandidate> = emptyList(),
@@ -58,15 +59,19 @@ data class HeatingUiState(
     val batteryPercent: Int? = null,
     val runningOperations: Int = 0,
     val valveCalibrationStarted: Boolean = false,
+    val clockSynced: Boolean = false,
     val pendingStage: HeatingStage? = null,
     val comfortTarget: Double? = null,
     val failure: TrvFailure? = null,
     val scanFailure: TrvFailure? = null,
     val lockedBy: List<String> = emptyList(),
     val roomSensors: List<SensorDto> = emptyList(),
+    val contactSensors: List<SensorDto> = emptyList(),
 ) {
     val locked: Boolean get() = lockedBy.isNotEmpty()
+    val canPairPhone: Boolean get() = usesPhone && selected?.onServer == true && !selected.onPhone
     val externalSensor: String? get() = selected?.serverValve?.externalSensor
+    val effectiveCelsius: Double? get() = selected?.serverValve?.externalCelsius ?: status?.currentCelsius
     val device: TrvDevice? get() = selected?.device
     val shownFailure: TrvFailure? get() = failure ?: scanFailure
     val busy: Boolean get() = runningOperations > 0
@@ -104,7 +109,7 @@ class HeatingViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             directory.sources.collect { sources ->
-                state.update { it.copy(usesServer = sources.server) }
+                state.update { it.copy(usesServer = sources.server, usesPhone = sources.phone) }
                 loadRoomSensors(sources.server)
             }
         }
@@ -133,6 +138,7 @@ class HeatingViewModel @Inject constructor(
                             temperatureOffset = serverStatus?.temperatureOffset,
                             batteryPercent = serverStatus?.batteryPercent,
                             valveCalibrationStarted = false,
+                            clockSynced = false,
                             scanFailure = null,
                             lockedBy = serverStatus?.lockedBy.orEmpty(),
                         )
@@ -166,11 +172,33 @@ class HeatingViewModel @Inject constructor(
 
     private suspend fun loadRoomSensors(usesServer: Boolean) {
         val sensors = try {
-            if (usesServer) api.sensors().filter { it.kind == SensorKind.CLIMATE } else emptyList()
+            if (usesServer) api.sensors() else emptyList()
         } catch (_: ServerException) {
             emptyList()
         }
-        state.update { it.copy(roomSensors = sensors) }
+        state.update {
+            it.copy(
+                roomSensors = sensors.filter { sensor -> sensor.kind == SensorKind.CLIMATE },
+                contactSensors = sensors.filter { sensor -> sensor.kind == SensorKind.CONTACT },
+            )
+        }
+    }
+
+    suspend fun keepClimateFresh() {
+        while (true) {
+            delay(CLIMATE_REFRESH_MS)
+            refreshClimate()
+        }
+    }
+
+    suspend fun refreshClimate() {
+        if (!state.value.usesServer) return
+        loadRoomSensors(true)
+        if (!directory.refresh()) return
+        val selected = directory.selectedNow() ?: return
+        if (selected.onPhone || state.value.busy) return
+        val status = selected.serverValve?.status ?: return
+        state.update { if (it.device?.address == selected.device.address) it.copy(status = status) else it }
     }
 
     fun setExternalSensor(sensorAddress: String?) {
@@ -183,6 +211,7 @@ class HeatingViewModel @Inject constructor(
     suspend fun watch() {
         var entering = true
         try {
+            loadRoomSensors(state.value.usesServer)
             state.map { it.device?.address }.distinctUntilChanged().collectLatest { address ->
                 if (address == null) {
                     entering = false
@@ -281,6 +310,27 @@ class HeatingViewModel @Inject constructor(
         }
     }
 
+    fun pairPhone() {
+        val device = state.value.takeIf { it.canPairPhone && it.pairingAddress == null }?.device ?: return
+        state.update { it.copy(pairingAddress = device.address, failure = null) }
+        viewModelScope.launch {
+            try {
+                withTimeoutOrNull(SEARCH_DURATION_MS) {
+                    radio.scan(TrvScanMode.DISCOVERY).first { it.address.equals(device.address, ignoreCase = true) }
+                } ?: throw ValveException(ValveError.UNREACHABLE)
+                radio.bond(device.address)
+                client.verifyOnPhone(device.address)
+                settings.save(device)
+                client.deviceChanged()
+                scanAttempt.update { it + 1 }
+            } catch (error: ValveException) {
+                fail(error)
+            } finally {
+                state.update { it.copy(pairingAddress = null) }
+            }
+        }
+    }
+
     fun refresh() {
         if (state.value.scanFailure != null) scanAttempt.update { it + 1 }
         readStatus()
@@ -333,6 +383,14 @@ class HeatingViewModel @Inject constructor(
         perform(sentRevision = null) { address ->
             val status = client.calibrateValve(address)
             return@perform { current: HeatingUiState -> current.copy(status = status, valveCalibrationStarted = true) }
+        }
+    }
+
+    fun syncClock() {
+        state.update { it.copy(clockSynced = false) }
+        perform(sentRevision = null) { address ->
+            val status = client.syncClock(address)
+            return@perform { current: HeatingUiState -> current.copy(status = status, clockSynced = true) }
         }
     }
 
@@ -449,6 +507,7 @@ class HeatingViewModel @Inject constructor(
 
     companion object {
         const val SEARCH_DURATION_MS = 30_000L
+        const val CLIMATE_REFRESH_MS = 30_000L
         const val TARGET_DEBOUNCE_MS = 900L
         val VALVE_FOLLOW_UP_DELAYS_MS = listOf(3_000L, 7_000L, 15_000L, 30_000L)
         const val BOOST_SECONDS = 1_800

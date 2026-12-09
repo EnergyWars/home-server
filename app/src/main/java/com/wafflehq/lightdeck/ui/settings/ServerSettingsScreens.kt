@@ -1,5 +1,6 @@
 package com.wafflehq.lightdeck.ui.settings
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,13 +61,19 @@ object SettingsTags {
 }
 
 @Composable
-private fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+internal fun SubPage(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     SettingsScaffold(title = title, onBack = onBack, backDescription = stringResource(R.string.label_back)) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(AppSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
-        ) { content() }
+        Column(modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) { content() }
     }
+}
+
+@Composable
+internal fun PageBlock(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.lg, vertical = AppSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
+        content = content,
+    )
 }
 
 data class ConnectionActions(
@@ -78,53 +85,44 @@ data class ConnectionActions(
 )
 
 @Composable
-fun ServerConnectionRoute(onBack: () -> Unit, viewModel: ServerConnectionViewModel = hiltViewModel()) {
-    val form by viewModel.form.collectAsStateWithLifecycle()
-    val error by viewModel.error.collectAsStateWithLifecycle()
-    val busy by viewModel.busy.collectAsStateWithLifecycle()
-    ServerConnectionContent(
-        onBack, form, error, busy,
-        ConnectionActions(viewModel::setUrl, viewModel::setToken, viewModel::connect, viewModel::disconnect, viewModel::dismissError),
-    )
-}
-
-@Composable
-fun ServerConnectionContent(onBack: () -> Unit, form: ConnectionForm, error: UiText?, busy: Boolean, actions: ConnectionActions) {
-    SubPage(stringResource(R.string.settings_connection_title), onBack) {
-        BusyIndicator(busy)
-        ErrorBanner(error, actions.onDismissError)
-        Text(stringResource(R.string.connection_hint))
-        TextInput(stringResource(R.string.connection_url), form.url, actions.onUrl, tag = SettingsTags.URL)
-        AppTextField(
-            value = form.token,
-            onValueChange = actions.onToken,
-            label = { Text(stringResource(if (form.hasStoredToken) R.string.connection_token_keep else R.string.connection_token)) },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth().testTag(SettingsTags.TOKEN),
-        )
-        AppButton(
-            text = stringResource(R.string.connection_connect),
-            role = AppButtonRole.Primary,
-            enabled = !busy && form.url.isNotBlank(),
-            onClick = actions.onConnect,
-            modifier = Modifier.fillMaxWidth().testTag(SettingsTags.CONNECT),
-        )
-        form.status?.let { status ->
-            AppBanner(
-                text = stringResource(R.string.connection_connected, status.version),
-                role = AppBannerRole.Primary,
-                modifier = Modifier.fillMaxWidth().testTag(SettingsTags.CONNECTED),
+fun ServerConnectionSection(form: ConnectionForm, error: UiText?, busy: Boolean, actions: ConnectionActions) {
+    SettingsGroup(label = stringResource(R.string.connection_server_group)) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
+            BusyIndicator(busy)
+            ErrorBanner(error, actions.onDismissError)
+            Text(stringResource(R.string.connection_hint))
+            TextInput(stringResource(R.string.connection_url), form.url, actions.onUrl, tag = SettingsTags.URL)
+            AppTextField(
+                value = form.token,
+                onValueChange = actions.onToken,
+                label = { Text(stringResource(if (form.hasStoredToken) R.string.connection_token_keep else R.string.connection_token)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth().testTag(SettingsTags.TOKEN),
             )
-        }
-        if (form.hasStoredToken) {
             AppButton(
-                text = stringResource(R.string.connection_disconnect),
-                role = AppButtonRole.Error,
-                variant = AppButtonVariant.Outlined,
-                onClick = actions.onDisconnect,
-                modifier = Modifier.fillMaxWidth().testTag(SettingsTags.DISCONNECT),
+                text = stringResource(R.string.connection_connect),
+                role = AppButtonRole.Primary,
+                enabled = !busy && form.url.isNotBlank(),
+                onClick = actions.onConnect,
+                modifier = Modifier.fillMaxWidth().testTag(SettingsTags.CONNECT),
             )
+            form.status?.let { status ->
+                AppBanner(
+                    text = stringResource(R.string.connection_connected, status.version),
+                    role = AppBannerRole.Primary,
+                    modifier = Modifier.fillMaxWidth().testTag(SettingsTags.CONNECTED),
+                )
+            }
+            if (form.hasStoredToken) {
+                AppButton(
+                    text = stringResource(R.string.connection_disconnect),
+                    role = AppButtonRole.Error,
+                    variant = AppButtonVariant.Outlined,
+                    onClick = actions.onDisconnect,
+                    modifier = Modifier.fillMaxWidth().testTag(SettingsTags.DISCONNECT),
+                )
+            }
         }
     }
 }
@@ -140,12 +138,12 @@ data class BridgeActions(
 )
 
 @Composable
-fun BridgeRoute(onBack: () -> Unit, viewModel: BridgeViewModel = hiltViewModel()) {
+fun ServerBridgeRoute(viewModel: BridgeViewModel = hiltViewModel()) {
     val state by viewModel.bridge.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
-    BridgeContent(
-        onBack, state, error, busy,
+    ServerBridgeSection(
+        state, error, busy,
         BridgeActions(
             viewModel::setHost, viewModel::setAppKey, viewModel::discover, viewModel::pair, viewModel::useAppKey,
             viewModel::forget, viewModel::dismissError,
@@ -154,29 +152,30 @@ fun BridgeRoute(onBack: () -> Unit, viewModel: BridgeViewModel = hiltViewModel()
 }
 
 @Composable
-fun BridgeContent(onBack: () -> Unit, state: BridgeState, error: UiText?, busy: Boolean, actions: BridgeActions) {
+fun ServerBridgeSection(state: BridgeState, error: UiText?, busy: Boolean, actions: BridgeActions) {
     var confirmForget by rememberSaveable { mutableStateOf(false) }
-    SubPage(stringResource(R.string.settings_bridge_title), onBack) {
-        BusyIndicator(busy)
-        ErrorBanner(error, actions.onDismissError)
-        val status = state.status
-        if (status != null) {
-            AppBanner(
-                text = when {
-                    !status.configured -> stringResource(R.string.bridge_state_unconfigured)
-                    status.connected -> stringResource(R.string.bridge_connected_to, status.name ?: status.host.orEmpty(), status.host.orEmpty())
-                    else -> stringResource(R.string.bridge_offline_at, status.host.orEmpty())
-                },
-                role = if (status.connected) AppBannerRole.Primary else AppBannerRole.Warning,
-                modifier = Modifier.fillMaxWidth().testTag(SettingsTags.BRIDGE_STATUS),
-            )
+    Column {
+        PageBlock {
+            BusyIndicator(busy)
+            ErrorBanner(error, actions.onDismissError)
+            state.status?.let { status ->
+                AppBanner(
+                    text = when {
+                        !status.configured -> stringResource(R.string.bridge_state_unconfigured)
+                        status.connected -> stringResource(R.string.bridge_connected_to, status.name ?: status.host.orEmpty(), status.host.orEmpty())
+                        else -> stringResource(R.string.bridge_offline_at, status.host.orEmpty())
+                    },
+                    role = if (status.connected) AppBannerRole.Primary else AppBannerRole.Warning,
+                    modifier = Modifier.fillMaxWidth().testTag(SettingsTags.BRIDGE_STATUS),
+                )
+            }
         }
         SettingsGroup(label = stringResource(R.string.bridge_pair_group)) {
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
                 AppButton(
                     text = stringResource(R.string.bridge_discover),
-                    role = AppButtonRole.Secondary,
-                    variant = AppButtonVariant.Tonal,
+                    role = AppButtonRole.Primary,
+                    variant = AppButtonVariant.Outlined,
                     enabled = !busy,
                     onClick = actions.onDiscover,
                     modifier = Modifier.fillMaxWidth().testTag(SettingsTags.DISCOVER),
@@ -219,22 +218,24 @@ fun BridgeContent(onBack: () -> Unit, state: BridgeState, error: UiText?, busy: 
                 )
                 AppButton(
                     text = stringResource(R.string.bridge_use_key),
-                    role = AppButtonRole.Secondary,
-                    variant = AppButtonVariant.Tonal,
+                    role = AppButtonRole.Primary,
+                    variant = AppButtonVariant.Outlined,
                     enabled = !busy && state.host.isNotBlank() && state.appKey.isNotBlank(),
                     onClick = actions.onUseKey,
                     modifier = Modifier.fillMaxWidth().testTag(SettingsTags.USE_KEY),
                 )
             }
         }
-        if (status?.configured == true) {
-            AppButton(
-                text = stringResource(R.string.bridge_forget),
-                role = AppButtonRole.Error,
-                variant = AppButtonVariant.Outlined,
-                onClick = { confirmForget = true },
-                modifier = Modifier.fillMaxWidth().testTag(SettingsTags.FORGET),
-            )
+        if (state.status?.configured == true) {
+            PageBlock {
+                AppButton(
+                    text = stringResource(R.string.bridge_forget),
+                    role = AppButtonRole.Error,
+                    variant = AppButtonVariant.Tonal,
+                    onClick = { confirmForget = true },
+                    modifier = Modifier.fillMaxWidth().testTag(SettingsTags.FORGET),
+                )
+            }
         }
     }
     if (confirmForget) {
@@ -267,8 +268,10 @@ fun ServerOptionsRoute(onBack: () -> Unit, viewModel: ServerOptionsViewModel = h
 @Composable
 fun ServerOptionsContent(onBack: () -> Unit, form: OptionsForm, error: UiText?, busy: Boolean, actions: OptionsActions) {
     SubPage(stringResource(R.string.settings_options_title), onBack) {
-        BusyIndicator(busy)
-        ErrorBanner(error, actions.onDismissError)
+        PageBlock {
+            BusyIndicator(busy)
+            ErrorBanner(error, actions.onDismissError)
+        }
         SettingsGroup(label = stringResource(R.string.options_location)) {
             Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.md)) {
                 Text(stringResource(R.string.options_location_hint))
@@ -288,15 +291,17 @@ fun ServerOptionsContent(onBack: () -> Unit, form: OptionsForm, error: UiText?, 
                 )
             }
         }
-        AppButton(
-            text = stringResource(R.string.label_save),
-            role = AppButtonRole.Primary,
-            enabled = form.loaded && !busy,
-            onClick = actions.onSave,
-            modifier = Modifier.fillMaxWidth().testTag(SettingsTags.SAVE),
-        )
-        if (form.saved) {
-            AppBanner(text = stringResource(R.string.options_saved), role = AppBannerRole.Primary, modifier = Modifier.testTag(SettingsTags.SAVED))
+        PageBlock {
+            AppButton(
+                text = stringResource(R.string.label_save),
+                role = AppButtonRole.Primary,
+                enabled = form.loaded && !busy,
+                onClick = actions.onSave,
+                modifier = Modifier.fillMaxWidth().testTag(SettingsTags.SAVE),
+            )
+            if (form.saved) {
+                AppBanner(text = stringResource(R.string.options_saved), role = AppBannerRole.Primary, modifier = Modifier.testTag(SettingsTags.SAVED))
+            }
         }
     }
 }

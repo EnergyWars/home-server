@@ -1,7 +1,10 @@
 package com.wafflehq.lightdeck.di
 
+import com.wafflehq.lightdeck.data.settings.SettingsRepository
+import com.wafflehq.lightdeck.data.widget.WidgetToggleService
+import com.wafflehq.lightdeck.data.widget.DashboardWidgetStore
 import com.wafflehq.lightdeck.data.history.HistorySync
-import com.wafflehq.lightdeck.data.trv.TrvSettingsRepository
+import com.wafflehq.lightdeck.data.trv.ThermostatDirectory
 import com.wafflehq.lightdeck.data.widget.HeatingWidgetController
 import com.wafflehq.lightdeck.data.widget.HeatingWidgetStore
 import com.wafflehq.lightdeck.data.widget.HeatingWidgetTask
@@ -27,7 +30,7 @@ interface BackgroundEntryPoint {
 
     fun historySync(): HistorySync
 
-    fun trvSettingsRepository(): TrvSettingsRepository
+    fun thermostatDirectory(): ThermostatDirectory
 
     fun heatingWidgetStore(): HeatingWidgetStore
 
@@ -36,4 +39,10 @@ interface BackgroundEntryPoint {
     fun heatingWidgetTask(): HeatingWidgetTask
 
     fun heatingWorkScheduler(): HeatingWorkScheduler
+
+    fun dashboardWidgetStore(): DashboardWidgetStore
+
+    fun widgetToggleService(): WidgetToggleService
+
+    fun settingsRepository(): SettingsRepository
 }

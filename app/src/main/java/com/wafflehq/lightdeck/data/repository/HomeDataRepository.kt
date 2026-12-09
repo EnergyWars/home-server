@@ -8,6 +8,7 @@ import com.wafflehq.homeserver.shared.model.ServerStatusDto
 import com.wafflehq.homeserver.shared.model.ValveDto
 import com.wafflehq.lightdeck.data.api.HomeServerApi
 import com.wafflehq.lightdeck.data.api.ServerException
+import com.wafflehq.lightdeck.data.sensor.SensorRegistry
 import com.wafflehq.lightdeck.data.trv.ThermostatDirectory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ class HomeDataRepository(
     private val directory: ThermostatDirectory,
     private val api: HomeServerApi,
     scope: CoroutineScope,
+    private val registry: SensorRegistry,
 ) {
     private val status = MutableStateFlow<ServerStatusDto?>(null)
 
@@ -55,7 +57,7 @@ class HomeDataRepository(
 
     suspend fun refreshSensors() {
         sensors.value = try {
-            if (status.value == null) emptyList() else api.sensors()
+            if (status.value == null) emptyList() else api.sensors().also { registry.replace(it) }
         } catch (_: ServerException) {
             emptyList()
         }

@@ -77,6 +77,16 @@ class ShellyValveClient(
         )
     }
 
+    suspend fun setClock(address: String, time: ClockTime): ValveStatusDto = statusSession(address) {
+        it.call(
+            "Sys.SetTime",
+            buildJsonObject {
+                put("unixtime", time.unixSeconds)
+                put("offset", time.offsetSeconds)
+            },
+        )
+    }
+
     suspend fun readChildLock(address: String): Boolean = session(address) {
         val ui = it.call("Sys.GetConfig", buildJsonObject {})?.get("ui") as? JsonObject
         ui?.primitive("lock")?.booleanOrNull ?: false

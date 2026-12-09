@@ -46,6 +46,8 @@ class RoutinesScreenTest {
 
         rule.onNodeWithText(string(R.string.routines_when, string(R.string.desc_trigger_motion, "Hall sensor"))).assertExists()
         rule.onNodeWithText(string(R.string.routines_then, "Living room: on · 80 %")).assertExists()
+        rule.onNodeWithText(string(R.string.routines_run)).assertExists()
+        rule.onNodeWithText(string(R.string.routines_result_ok), substring = true).assertExists()
         rule.onNodeWithTag(RoutinesTags.MESSAGE).performClick()
         rule.onNodeWithTag(RoutinesTags.toggle("r1")).tap()
         rule.onNodeWithTag(RoutinesTags.run("r1")).tap()

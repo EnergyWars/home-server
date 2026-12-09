@@ -1,5 +1,6 @@
 package com.wafflehq.lightdeck.ui.routines
 
+import com.wafflehq.homeserver.shared.routine.RoutineBranchDto
 import androidx.compose.ui.test.assertTextContains
 import com.wafflehq.lib.quickpicker.QuickPickerTestTags
 import com.wafflehq.homeserver.shared.routine.ValveStageAction
@@ -147,6 +148,37 @@ class RoutineEditorScreenTest {
         rule.onNodeWithTag(EditorTags.item(section, index)).tap()
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
         rule.waitForIdle()
+    }
+
+    @Test
+    fun `variants have their own items and can be added and removed`() {
+        val branch = RoutineBranchDto(listOf(IntervalTrigger(5)), listOf(DayPhaseCondition(DayPhase.DARK)))
+        val seen = mutableListOf<String>()
+        editorState = EditorState(RoutineDto(name = "v", branches = listOf(branch)), loaded = true)
+        val branchActions = EditorActions(
+            onAddBranch = { seen += "add" },
+            onRemoveBranch = { seen += "removeBranch $it" },
+            onBranchTrigger = { b, i, _ -> seen += "trigger $b $i" },
+            onBranchCondition = { b, i, _ -> seen += "condition $b $i" },
+            onBranchRemove = { b, s, i -> seen += "remove $b $s $i" },
+        )
+        rule.setThemedContent { RoutineEditorContent(false, editorState, refs, false, AiState(), null, false, branchActions) }
+
+        rule.onNodeWithTag(EditorTags.item(Section.TRIGGER, 0, 1)).tap()
+        rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(EditorTags.item(Section.CONDITION, 0, 1)).tap()
+        rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(EditorTags.remove(Section.TRIGGER, 0, 1)).tap()
+        rule.onNodeWithTag(EditorTags.remove(Section.CONDITION, 0, 1)).tap()
+        rule.onNodeWithTag(EditorTags.ADD_BRANCH).tap()
+        rule.onNodeWithTag(EditorTags.removeBranch(1)).tap()
+
+        assertEquals(
+            listOf("trigger 1 0", "condition 1 0", "remove 1 TRIGGER 0", "remove 1 CONDITION 0", "add", "removeBranch 1"),
+            seen,
+        )
     }
 
     @Test

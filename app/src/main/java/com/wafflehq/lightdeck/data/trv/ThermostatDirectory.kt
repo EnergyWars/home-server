@@ -87,6 +87,12 @@ class ThermostatDirectory(
         }
     }
 
+    suspend fun roomTemperature(address: String): Double? {
+        val linked = current().any { it.device.address.equals(address, ignoreCase = true) && it.serverValve?.externalSensor != null }
+        if (!linked || !refresh()) return null
+        return serverValves.value?.firstOrNull { it.address.equals(address, ignoreCase = true) }?.externalCelsius
+    }
+
     fun update(valve: ValveDto) {
         serverValves.update { list ->
             val current = list.orEmpty()

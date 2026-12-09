@@ -11,7 +11,8 @@
     <string name="heating_pair">Koppeln</string>
     <string name="heating_pairing">Kopplung läuft…</string>
     <string name="heating_target">Solltemperatur</string>
-    <string name="heating_current">Raumtemperatur: %1$s</string>
+    <string name="heating_current">Temperatur am Ventil: %1$s</string>
+    <string name="heating_effective">Effektive Temperatur: %1$s</string>
     <string name="heating_celsius">%1$.1f °C</string>
     <string name="heating_unknown_value">–</string>
     <string name="heating_valve">Ventil: %1$d %%</string>

@@ -12,6 +12,7 @@ EnvironmentFile=/etc/home-server/home-server.env
 ExecStart=/opt/home-server/bin/home-server
 Restart=always
 RestartSec=5
+SuccessExitStatus=143
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

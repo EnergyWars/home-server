@@ -2,11 +2,8 @@ package com.wafflehq.lightdeck.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Router
@@ -26,7 +23,6 @@ import com.wafflehq.lightdeck.R
 import com.wafflehq.lightdeck.ui.components.BigActionButton
 import com.wafflehq.lightdeck.ui.components.messageRes
 import com.wafflehq.lib.navigation.settings.SettingsGroup
-import com.wafflehq.lib.navigation.settings.SettingsScaffold
 import com.wafflehq.lib.uicore.button.AppButtonRole
 import com.wafflehq.lib.uicore.button.AppButtonVariant
 import com.wafflehq.lib.uicore.components.AppDialog
@@ -34,76 +30,66 @@ import com.wafflehq.lib.uicore.button.AppButton
 import com.wafflehq.lib.uicore.theme.AppSpacing
 
 @Composable
-fun BridgeSettingsRoute(
-    onBack: () -> Unit,
+fun PhoneBridgeRoute(
     onOpenSetup: () -> Unit,
     viewModel: BridgeSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    BridgeSettingsScreen(state, onBack, onOpenSetup, viewModel::disconnect)
+    PhoneBridgeSection(state, onOpenSetup, viewModel::disconnect)
 }
 
 @Composable
-fun BridgeSettingsScreen(
+fun PhoneBridgeSection(
     state: BridgeSettingsUiState,
-    onBack: () -> Unit,
     onOpenSetup: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
     var confirmDisconnect by rememberSaveable { mutableStateOf(false) }
-    SettingsScaffold(
-        title = stringResource(R.string.settings_bridge_title),
-        onBack = onBack,
-        backDescription = stringResource(R.string.label_back),
-    ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()),
-        ) {
-            SettingsGroup(label = stringResource(R.string.settings_bridge_connection)) {
-                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                    if (state.configured) {
-                        InfoLine(R.string.settings_bridge_name, state.name ?: stringResource(R.string.setup_bridge_default_name))
-                        InfoLine(R.string.settings_bridge_host, state.host)
-                        state.bridgeId?.let { InfoLine(R.string.settings_bridge_id, it) }
-                        InfoLine(R.string.settings_bridge_status, stringResource(state.status.labelRes()))
-                        InfoLine(
-                            R.string.settings_bridge_certificate,
-                            stringResource(if (state.pinned) R.string.settings_bridge_pinned else R.string.settings_bridge_not_pinned),
+    Column {
+        SettingsGroup(label = stringResource(R.string.settings_bridge_connection)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
+                if (state.configured) {
+                    InfoLine(R.string.settings_bridge_name, state.name ?: stringResource(R.string.setup_bridge_default_name))
+                    InfoLine(R.string.settings_bridge_host, state.host)
+                    state.bridgeId?.let { InfoLine(R.string.settings_bridge_id, it) }
+                    InfoLine(R.string.settings_bridge_status, stringResource(state.status.labelRes()))
+                    InfoLine(
+                        R.string.settings_bridge_certificate,
+                        stringResource(if (state.pinned) R.string.settings_bridge_pinned else R.string.settings_bridge_not_pinned),
+                    )
+                    state.error?.let {
+                        Text(
+                            text = stringResource(it.messageRes()),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
-                        state.error?.let {
-                            Text(
-                                text = stringResource(it.messageRes()),
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    } else {
-                        Text(stringResource(R.string.settings_bridge_none), style = MaterialTheme.typography.bodyLarge)
                     }
+                } else {
+                    Text(stringResource(R.string.settings_bridge_none), style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            Column(
-                modifier = Modifier.padding(horizontal = AppSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
-            ) {
+        }
+        Column(
+            modifier = Modifier.padding(horizontal = AppSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
+        ) {
+            BigActionButton(
+                text = stringResource(if (state.configured) R.string.action_reconnect_bridge else R.string.action_connect_bridge),
+                icon = Icons.Outlined.Router,
+                role = AppButtonRole.Primary,
+                variant = AppButtonVariant.Tonal,
+                onClick = onOpenSetup,
+                modifier = Modifier.fillMaxWidth().testTag(RECONNECT_TAG),
+            )
+            if (state.configured) {
                 BigActionButton(
-                    text = stringResource(if (state.configured) R.string.action_reconnect_bridge else R.string.action_connect_bridge),
-                    icon = Icons.Outlined.Router,
-                    role = AppButtonRole.Primary,
-                    variant = AppButtonVariant.Filled,
-                    onClick = onOpenSetup,
-                    modifier = Modifier.fillMaxWidth().testTag(RECONNECT_TAG),
+                    text = stringResource(R.string.action_disconnect_bridge),
+                    icon = Icons.Outlined.LinkOff,
+                    role = AppButtonRole.Error,
+                    variant = AppButtonVariant.Tonal,
+                    onClick = { confirmDisconnect = true },
+                    modifier = Modifier.fillMaxWidth().testTag(DISCONNECT_TAG),
                 )
-                if (state.configured) {
-                    BigActionButton(
-                        text = stringResource(R.string.action_disconnect_bridge),
-                        icon = Icons.Outlined.LinkOff,
-                        role = AppButtonRole.Error,
-                        variant = AppButtonVariant.Tonal,
-                        onClick = { confirmDisconnect = true },
-                        modifier = Modifier.fillMaxWidth().testTag(DISCONNECT_TAG),
-                    )
-                }
             }
         }
     }

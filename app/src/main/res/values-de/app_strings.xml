@@ -97,11 +97,10 @@
     <string name="settings_bridge_not_pinned">Nicht gepinnt</string>
     <string name="settings_bridge_pinned">Bei der ersten Verbindung gepinnt</string>
     <string name="settings_bridge_status">Status</string>
-    <string name="settings_bridge_sub">Verbindung, Kopplung und App-Schlüssel</string>
+    <string name="settings_bridge_sub">Handy- oder Server-Kopplung</string>
     <string name="settings_bridge_title">Hue Bridge</string>
     <string name="settings_disconnect_message">Der App-Schlüssel wird von diesem Handy entfernt. Deine Presets bleiben gespeichert.</string>
     <string name="settings_disconnect_title">Bridge trennen?</string>
-    <string name="settings_group_bridge_sync">Synchronisierung</string>
     <string name="settings_poll_interval_label">Zustände aktualisieren alle</string>
     <string name="setup_app_key_label">App-Schlüssel</string>
     <string name="setup_bridge_default_name">Hue Bridge</string>

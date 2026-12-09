@@ -1,5 +1,8 @@
 package com.wafflehq.lightdeck.ui.routines
 
+import com.wafflehq.homeserver.shared.routine.DayPhase
+import com.wafflehq.homeserver.shared.routine.DayPhaseCondition
+import com.wafflehq.homeserver.shared.routine.RoutineBranchDto
 import androidx.lifecycle.SavedStateHandle
 import com.wafflehq.lightdeck.R
 import com.wafflehq.lightdeck.testutil.ServerHomeFixture
@@ -36,6 +39,29 @@ class RoutineEditorViewModelTest {
         SavedStateHandle(id?.let { mapOf(RoutineEditorViewModel.ARG_ID to it) } ?: emptyMap()),
         api, repository, RoutineAiGenerator(gateway), gateway,
     )
+
+    @Test
+    fun `variants are edited independently`() {
+        val viewModel = editor()
+
+        viewModel.addBranch()
+        viewModel.putBranchTrigger(1, null, MotionTrigger("motion-1"))
+        viewModel.putBranchTrigger(1, 0, IntervalTrigger(5))
+        viewModel.putBranchCondition(1, null, DayPhaseCondition(DayPhase.DARK))
+        viewModel.putBranchTrigger(7, null, IntervalTrigger(1))
+
+        val routine = viewModel.editor.value.routine
+        assertEquals(listOf(RoutineBranchDto(listOf(IntervalTrigger(5)), listOf(DayPhaseCondition(DayPhase.DARK)))), routine.branches)
+        assertTrue(routine.triggers.isEmpty())
+
+        viewModel.removeBranchItem(1, Section.TRIGGER, 0)
+        viewModel.removeBranchItem(1, Section.CONDITION, 0)
+        viewModel.removeBranchItem(1, Section.ACTION, 0)
+        assertEquals(listOf(RoutineBranchDto()), viewModel.editor.value.routine.branches)
+
+        viewModel.removeBranch(1)
+        assertTrue(viewModel.editor.value.routine.branches.isEmpty())
+    }
 
     @Test
     fun `new routine starts empty and loads references`() {

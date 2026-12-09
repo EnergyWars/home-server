@@ -1,5 +1,6 @@
 package com.wafflehq.homeserver.shared
 
+import com.wafflehq.homeserver.shared.routine.RoutineBranchDto
 import com.wafflehq.homeserver.shared.routine.ValveStageAction
 import com.wafflehq.homeserver.shared.model.LightCommandDto
 import com.wafflehq.homeserver.shared.model.XyColor
@@ -60,6 +61,29 @@ class RoutineValidatorTest {
     ) = RoutineDto(name = name, triggers = triggers, conditions = conditions, actions = actions, cooldownSeconds = cooldown)
 
     private fun codes(routine: RoutineDto) = RoutineValidator.validate(routine).map { it.code }
+
+    @Test
+    fun `every variant needs a trigger and reports its own issues`() {
+        val candidate = routine().copy(
+            branches = listOf(
+                RoutineBranchDto(),
+                RoutineBranchDto(listOf(MotionTrigger(" ")), listOf(MotionStateCondition("", true))),
+            ),
+        )
+
+        val issues = RoutineValidator.validate(candidate)
+
+        assertEquals(
+            listOf(
+                RoutineIssue(RoutineIssueCode.NO_TRIGGER, RoutinePart.ROUTINE, branch = 1),
+                RoutineIssue(RoutineIssueCode.MISSING_REFERENCE, RoutinePart.TRIGGER, 0, 2),
+                RoutineIssue(RoutineIssueCode.MISSING_REFERENCE, RoutinePart.CONDITION, 0, 2),
+            ),
+            issues,
+        )
+        assertEquals("BRANCH[1] ROUTINE: NO_TRIGGER", issues.first().toString())
+        assertEquals(3, candidate.allBranches.size)
+    }
 
     @Test
     fun `valid routine has no issues`() {

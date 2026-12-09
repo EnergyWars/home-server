@@ -63,6 +63,8 @@ interface HomeServerApi {
     suspend fun setOffset(address: String, offset: Double): ValveDto
     suspend fun calibrateValve(address: String): ValveDto
 
+    suspend fun syncValveClock(address: String): ValveDto
+
     suspend fun sensors(): List<SensorDto>
     suspend fun scanSensors(): List<SensorCandidateDto>
     suspend fun addSensor(address: String, name: String, kind: SensorKind): SensorDto

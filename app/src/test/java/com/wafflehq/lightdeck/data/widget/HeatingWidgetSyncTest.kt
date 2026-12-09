@@ -1,5 +1,6 @@
 package com.wafflehq.lightdeck.data.widget
 
+import com.wafflehq.homeserver.shared.model.HeatingStage
 import com.wafflehq.lightdeck.testutil.ThermostatHarness
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
 import com.wafflehq.lightdeck.domain.trv.TrvTemperature
@@ -51,6 +52,34 @@ class HeatingWidgetSyncTest {
         assertEquals(22.0, store.current().pendingTarget)
         assertEquals(listOf("send"), scheduler.calls)
         assertEquals(2, host.refreshes)
+    }
+
+    @Test
+    fun `a stage replaces a pending target and is sent to the thermostat`() = runTest {
+        configured()
+        store.requestTarget(23.0)
+
+        controller.onStage(HeatingStage.TWO)
+
+        assertEquals(2, store.current().pendingStage)
+        assertNull(store.current().pendingTarget)
+        assertEquals(listOf("send"), scheduler.calls)
+
+        task.send()
+
+        assertNull(store.current().pendingStage)
+    }
+
+    @Test
+    fun `a lock only lets the heating be switched off`() = runTest {
+        configured()
+        store.recordFailure(ValveError.LOCKED)
+
+        controller.onStage(HeatingStage.TWO)
+        assertNull(store.current().pendingStage)
+
+        controller.onStage(HeatingStage.ZERO)
+        assertEquals(0, store.current().pendingStage)
     }
 
     @Test
@@ -224,6 +253,16 @@ class HeatingWidgetSyncTest {
         listener.onBattery(64)
 
         assertEquals(64, store.current().batteryPercent)
+        assertEquals(1, host.refreshes)
+    }
+
+    @Test
+    fun `the listener refreshes the widgets only for a new room temperature`() = runTest {
+        listener.onRoomTemperature(null)
+        listener.onRoomTemperature(22.5)
+        listener.onRoomTemperature(22.5)
+
+        assertEquals(22.5, store.current().roomCelsius)
         assertEquals(1, host.refreshes)
     }
 

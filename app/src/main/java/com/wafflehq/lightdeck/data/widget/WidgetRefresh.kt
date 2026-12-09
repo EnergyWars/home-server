@@ -25,11 +25,13 @@ class WidgetRefreshTask(
     private val refresher: WidgetRefresher,
     private val scheduler: WidgetRefreshScheduler,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val readings: suspend () -> Unit = {},
 ) {
     suspend fun run() {
         if (!presence.anyPlaced()) return
         if (store.clearExpiredCooldowns(clock())) refresher.refresh()
         sync.refresh()
+        readings()
         scheduler.scheduleNext()
     }
 }

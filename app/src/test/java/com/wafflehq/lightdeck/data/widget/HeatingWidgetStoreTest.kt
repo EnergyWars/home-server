@@ -2,6 +2,7 @@ package com.wafflehq.lightdeck.data.widget
 
 import com.wafflehq.homeserver.shared.model.ValveStatusDto
 import com.wafflehq.homeserver.core.valve.ValveError
+import com.wafflehq.lightdeck.domain.widget.HeatingWidgetDisplay
 import com.wafflehq.lightdeck.domain.widget.HeatingWidgetState
 import com.wafflehq.lightdeck.testutil.FakePreferencesDataStore
 import kotlinx.coroutines.test.runTest
@@ -30,6 +31,18 @@ class HeatingWidgetStoreTest {
 
         store.recordStatus(ValveStatusDto(null, null, null, false), 8L)
         assertEquals(HeatingWidgetState(updatedAt = 8L), store.current())
+    }
+
+    @Test
+    fun `the room temperature takes precedence over the valve reading`() = runTest {
+        store.recordStatus(ValveStatusDto(39.0, 21.0, 40, false), 7L)
+        store.recordRoomTemperature(27.1)
+
+        assertEquals(27.1, store.current().roomCelsius)
+        assertEquals(27.1, HeatingWidgetDisplay.of(true, store.current()).currentCelsius)
+
+        store.recordRoomTemperature(null)
+        assertEquals(39.0, HeatingWidgetDisplay.of(true, store.current()).currentCelsius)
     }
 
     @Test

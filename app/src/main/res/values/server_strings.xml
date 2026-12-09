@@ -72,10 +72,13 @@
     <string name="routines_then">Then %1$s</string>
     <string name="routines_last_run">Last run %1$s · %2$s</string>
     <string name="routines_never_run">Never run</string>
-    <string name="routines_run">Run now</string>
+    <string name="routines_run">Test</string>
     <string name="routines_delete_title">Delete routine</string>
     <string name="routines_delete_message">Delete \"%1$s\"?</string>
     <string name="routines_started">\"%1$s\" was started.</string>
+    <string name="routines_succeeded">\"%1$s\" ran successfully.</string>
+    <string name="routines_failed">\"%1$s\" failed: %2$s</string>
+    <string name="routines_result_ok">successful</string>
     <string name="routines_not_started">\"%1$s\" could not be started.</string>
     <string name="editor_title_new">New routine</string>
     <string name="editor_title_edit">Edit routine</string>
@@ -273,9 +276,8 @@
     <string name="error_valve">The valve reported an error.</string>
     <string name="error_bridge">The Hue Bridge reported an error.</string>
     <string name="error_unknown">Something went wrong.</string>
-    <string name="settings_connection_title">Server connection</string>
-    <string name="settings_connection_sub">Address and access token</string>
-    <string name="settings_server_bridge_sub">Find and pair the bridge</string>
+    <string name="settings_connection_title">Connection</string>
+    <string name="settings_connection_sub">Connection type, server and refresh</string>
     <string name="settings_options_title">Location &amp; server</string>
     <string name="settings_options_sub">Sun times, polling, event history</string>
     <string name="settings_row_gemini_sub">API key and model for creating routines</string>
@@ -316,7 +318,6 @@
     <string name="options_saved">Saved.</string>
     <string name="error_server_rejected">The home server refused the request. Check the server connection and its Hue Bridge in the settings.</string>
     <string name="settings_mode_title">Connection type</string>
-    <string name="settings_mode_sub">Server, directly from the phone, or automatic</string>
     <string name="settings_mode_group">Control</string>
     <string name="connection_mode_auto">Automatic</string>
     <string name="connection_mode_server">Server only</string>
@@ -327,8 +328,6 @@
     <string name="connection_route_server">Currently connected via the home server.</string>
     <string name="connection_route_direct">Currently connected directly.</string>
     <string name="connection_route_none">No connection used yet.</string>
-    <string name="settings_bridge_direct_title">Hue Bridge (direct)</string>
-    <string name="settings_server_bridge_title">Hue Bridge on the server</string>
     <string name="settings_row_gemini_title">AI assistant</string>
     <string name="nav_history">History</string>
     <string name="history_lights_title">Light time per lamp</string>
@@ -346,4 +345,17 @@
     <string name="desc_action_valve_stage">%1$s to heating level %2$d</string>
     <string name="field_stage">Heating level</string>
     <string name="field_stage_option">Level %1$d</string>
+    <string name="editor_branch_first">Variant %1$d</string>
+    <string name="editor_branch_next">Or: variant %1$d</string>
+    <string name="editor_add_branch">Add \"or\" variant</string>
+    <string name="editor_remove_branch">Remove variant</string>
+    <string name="issue_branch">Variant %1$d, %2$s</string>
+    <string name="routines_or">Or</string>
+    <string name="settings_about_title">About</string>
+    <string name="settings_about_sub">Version and open source licenses</string>
+    <string name="settings_group_devices">Devices &amp; connection</string>
+    <string name="settings_group_app">App</string>
+    <string name="connection_server_group">Home server</string>
+    <string name="bridge_owner_phone">This phone</string>
+    <string name="bridge_owner_server">Server</string>
 </resources>

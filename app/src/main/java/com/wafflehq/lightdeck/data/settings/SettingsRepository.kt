@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.wafflehq.lightdeck.data.model.ThemeMode
+import com.wafflehq.lightdeck.domain.dashboard.DashboardLayout
 import com.wafflehq.lib.uicore.topbar.TopBarRevealButtonPosition
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -37,6 +38,14 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
     val connectionMode: Flow<ConnectionMode> = dataStore.data.map { prefs ->
         ConnectionMode.fromName(prefs[CONNECTION_MODE_KEY])
     }.distinctUntilChanged()
+
+    val dashboardLayout: Flow<DashboardLayout> = dataStore.data.map { prefs ->
+        DashboardLayout.decode(prefs[DASHBOARD_LAYOUT_KEY])
+    }.distinctUntilChanged()
+
+    suspend fun setDashboardLayout(layout: DashboardLayout) {
+        dataStore.edit { it[DASHBOARD_LAYOUT_KEY] = layout.encode() }
+    }
 
     suspend fun setConnectionMode(mode: ConnectionMode) {
         dataStore.edit { it[CONNECTION_MODE_KEY] = mode.name }
@@ -74,5 +83,6 @@ class SettingsRepository(private val dataStore: DataStore<Preferences>) {
         private val THEME_MODE_KEY = stringPreferencesKey("theme_mode")
         private val POLL_INTERVAL_KEY = intPreferencesKey("poll_interval_seconds")
         private val CONNECTION_MODE_KEY = stringPreferencesKey("connection_mode")
+        private val DASHBOARD_LAYOUT_KEY = stringPreferencesKey("dashboard_layout")
     }
 }

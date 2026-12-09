@@ -2,7 +2,6 @@ package com.wafflehq.lightdeck.data.trv
 
 import com.wafflehq.homeserver.core.valve.ValveException
 import com.wafflehq.homeserver.core.valve.ValveError
-import com.wafflehq.homeserver.core.valve.ShellyRpcUuids
 import com.wafflehq.homeserver.core.valve.GattLink
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
@@ -101,7 +100,7 @@ internal class AndroidGattLink(private val context: Context, private val device:
         }
 
     private fun find(characteristic: UUID): BluetoothGattCharacteristic =
-        requireGatt().getService(ShellyRpcUuids.SERVICE)?.getCharacteristic(characteristic)
+        requireGatt().services.firstNotNullOfOrNull { it.getCharacteristic(characteristic) }
             ?: throw ValveException(ValveError.PROTOCOL, "characteristic $characteristic missing")
 
     private fun requireGatt(): BluetoothGatt = gatt ?: throw ValveException(ValveError.UNREACHABLE, "link closed")

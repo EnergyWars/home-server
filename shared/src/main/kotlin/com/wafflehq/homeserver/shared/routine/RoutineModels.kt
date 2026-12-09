@@ -182,6 +182,12 @@ data class MotionSensorAction(val sensorId: String, val enabled: Boolean) : Acti
 data class DelayAction(val seconds: Int) : ActionDto
 
 @Serializable
+data class RoutineBranchDto(
+    val triggers: List<TriggerDto> = emptyList(),
+    val conditions: List<ConditionDto> = emptyList(),
+)
+
+@Serializable
 data class RoutineDto(
     val id: String = "",
     val name: String,
@@ -192,10 +198,17 @@ data class RoutineDto(
     val cooldownSeconds: Int = 0,
     val lastRunAt: String? = null,
     val lastResult: String? = null,
-)
+    val branches: List<RoutineBranchDto> = emptyList(),
+) {
+    val allBranches: List<RoutineBranchDto> get() = listOf(RoutineBranchDto(triggers, conditions)) + branches
+}
 
 @Serializable
-data class RoutineRunDto(val routineId: String, val started: Boolean, val reason: String? = null)
+data class RoutineRunDto(val routineId: String, val started: Boolean, val reason: String? = null) {
+    companion object {
+        const val RESULT_OK = "ok"
+    }
+}
 
 object ButtonEvents {
     const val INITIAL_PRESS = "initial_press"

@@ -1,5 +1,6 @@
 package com.wafflehq.lightdeck.data.widget
 
+import com.wafflehq.lightdeck.testutil.sampleSnapshot
 import com.wafflehq.homeserver.core.hue.HueException
 import com.wafflehq.lightdeck.domain.group.GroupRole
 import com.wafflehq.lightdeck.domain.model.ControlTarget
@@ -44,6 +45,36 @@ class WidgetToggleServiceTest {
         assertEquals(listOf(null, 42L, null, 42L), observer.snapshots.map { it.second.widgetCommandAt })
         assertFalse(observer.snapshots[1].first.groups.first { it.id == Ceiling.id }.isOn)
         assertTrue(observer.failures.isEmpty())
+    }
+
+    @Test
+    fun `a room or all lights can be toggled`() = runTest {
+        val api = FakeHueApi()
+        val service = service(api)
+
+        assertEquals(ToggleResult.Toggled(false), service.toggleGroup(null))
+        assertEquals(ToggleResult.Toggled(true), service.toggleGroup(Desk.id))
+        assertEquals(ToggleResult.GroupMissing, service.toggleGroup("unknown"))
+
+        assertEquals(
+            listOf(
+                ControlTarget.Group("home") to LightCommand(on = false),
+                ControlTarget.Group(Desk.groupedLightId) to LightCommand(on = true),
+            ),
+            api.commands,
+        )
+    }
+
+    @Test
+    fun `all lights fall back to the rooms without a home group`() = runTest {
+        val api = FakeHueApi(sampleSnapshot().copy(homeGroupedLightId = null))
+
+        service(api).toggleGroup(null)
+
+        assertEquals(
+            listOf(Ceiling, Desk).map { ControlTarget.Group(it.groupedLightId) to LightCommand(on = false) },
+            api.commands,
+        )
     }
 
     @Test

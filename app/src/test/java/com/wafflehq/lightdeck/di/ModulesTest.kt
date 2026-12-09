@@ -33,7 +33,9 @@ class ModulesTest {
         val store = AppModule.provideWidgetStateStore(context)
         val widgets = AppModule.provideGlanceWidgets(context)
         val refresher = AppModule.provideWidgetRefresher(widgets)
-        val observer = AppModule.provideSnapshotObserver(history, store, refresher)
+        val dashboardStore = AppModule.provideDashboardWidgetStore(context)
+        val dashboardHost = AppModule.provideDashboardWidgetHost(context)
+        val observer = AppModule.provideSnapshotObserver(history, store, refresher, dashboardStore, dashboardHost)
         assertNotNull(observer)
         assertSame(widgets, AppModule.provideWidgetPresence(widgets))
         val scheduler = AppModule.provideWidgetRefreshScheduler(context)
@@ -51,7 +53,14 @@ class ModulesTest {
         val service = AppModule.provideWidgetToggleService(source, observer)
         val sync = AppModule.provideHistorySync(source, observer, history)
         assertNotNull(AppModule.provideWidgetToggleController(service, sync, store, refresher, scheduler))
-        assertNotNull(AppModule.provideWidgetRefreshTask(widgets, sync, store, refresher, scheduler))
+        val directory = TrvModule.provideThermostatDirectory(
+            TrvModule.provideTrvSettingsRepository(context), api, AppModule.provideSettingsRepository(context), servers,
+            CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        )
+        val dashboard = AppModule.provideDashboardWidgetTask(
+            api, directory, TrvModule.provideHeatingWidgetStore(context), dashboardStore, dashboardHost,
+        )
+        assertNotNull(AppModule.provideWidgetRefreshTask(widgets, sync, store, refresher, scheduler, dashboard))
     }
 
     @Test

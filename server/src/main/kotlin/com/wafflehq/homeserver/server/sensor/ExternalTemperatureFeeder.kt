@@ -28,6 +28,10 @@ class ExternalTemperatureFeeder(
     private val mutex = Mutex()
     private val sent = HashMap<String, Pair<Double?, Instant>>()
 
+    init {
+        valves.roomTemperature = ::temperatureOf
+    }
+
     fun start(scope: CoroutineScope) {
         scope.launch {
             bus.events.collect { event ->
@@ -73,10 +77,12 @@ class ExternalTemperatureFeeder(
     }
 
     private suspend fun feed(valve: ValveDto) = mutex.withLock {
-        val sensor = valve.externalSensor?.let { sensors.find(it) }
-        val celsius = sensor?.takeUnless { it.stale }?.reading?.temperature
+        val celsius = valve.externalSensor?.let(::temperatureOf)
         if (due(valve.address, celsius)) push(valve.address, celsius)
     }
+
+    private fun temperatureOf(sensorAddress: String): Double? =
+        sensors.find(sensorAddress)?.takeUnless { it.stale }?.reading?.temperature
 
     private fun due(address: String, celsius: Double?): Boolean {
         val (value, at) = sent[address] ?: return true

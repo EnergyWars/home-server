@@ -177,6 +177,7 @@ internal fun Route.valveRoutes(c: ServerComponents) {
         call.respond(c.valves.setChildLock(call.param("address"), call.receive<ValveLockRequest>().locked))
     }
     post("${ApiRoutes.VALVES}/{address}/calibrate") { call.respond(c.valves.calibrate(call.param("address"))) }
+    post("${ApiRoutes.VALVES}/{address}/clock") { call.respond(c.valves.syncClock(call.param("address"))) }
     get("${ApiRoutes.VALVES}/{address}/offset") { call.respond(c.valves.readOffset(call.param("address"))) }
     put("${ApiRoutes.VALVES}/{address}/external-sensor") {
         val request = call.receive<ExternalSensorRequest>()

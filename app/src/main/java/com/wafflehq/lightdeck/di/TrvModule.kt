@@ -80,6 +80,7 @@ object TrvModule {
             listener,
             direct,
             memory,
+            directory::roomTemperature,
         )
     }
 

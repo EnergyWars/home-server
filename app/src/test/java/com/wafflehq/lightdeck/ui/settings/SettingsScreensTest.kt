@@ -52,7 +52,7 @@ class SettingsScreensTest {
             onDismissError = { calls += "dismiss" },
         )
         rule.setThemedContent {
-            ServerConnectionContent({}, form, UiText.Res(R.string.error_network), false, actions)
+            SubPage("page", {}) { ServerConnectionSection(form, UiText.Res(R.string.error_network), false, actions) }
         }
 
         rule.onNodeWithText(string(R.string.connection_connected, "1.0.0")).assertExists()
@@ -68,7 +68,7 @@ class SettingsScreensTest {
 
     @Test
     fun `empty connection form cannot connect`() {
-        rule.setThemedContent { ServerConnectionContent({}, ConnectionForm(), null, false, ConnectionActions()) }
+        rule.setThemedContent { ServerConnectionSection(ConnectionForm(), null, false, ConnectionActions()) }
 
         rule.onNodeWithTag(SettingsTags.CONNECT).assertIsNotEnabled()
         rule.onNodeWithTag(SettingsTags.DISCONNECT).assertDoesNotExist()
@@ -92,7 +92,7 @@ class SettingsScreensTest {
             onUseKey = { calls += "use" },
             onForget = { calls += "forget" },
         )
-        rule.setThemedContent { BridgeContent({}, state, null, false, actions) }
+        rule.setThemedContent { SubPage("page", {}) { ServerBridgeSection(state, null, false, actions) } }
 
         rule.onNodeWithText(string(R.string.bridge_connected_to, "Hue Bridge", "192.0.2.10")).assertExists()
         rule.onNodeWithTag(SettingsTags.DISCOVER).tap()
@@ -110,7 +110,7 @@ class SettingsScreensTest {
     @Test
     fun `bridge page states`() {
         rule.setThemedContent {
-            BridgeContent({}, BridgeState(BridgeStatusDto(configured = false), discovered = emptyList()), null, false, BridgeActions())
+            ServerBridgeSection(BridgeState(BridgeStatusDto(configured = false), discovered = emptyList()), null, false, BridgeActions())
         }
 
         rule.onNodeWithText(string(R.string.bridge_state_unconfigured)).assertExists()
@@ -122,7 +122,11 @@ class SettingsScreensTest {
     @Test
     fun `offline bridge and cancelled forget`() {
         val status = BridgeStatusDto(configured = true, host = "192.0.2.10", connected = false)
-        rule.setThemedContent { BridgeContent({}, BridgeState(status, host = "192.0.2.10"), null, false, BridgeActions(onForget = { calls += "forget" })) }
+        rule.setThemedContent {
+            SubPage("page", {}) {
+                ServerBridgeSection(BridgeState(status, host = "192.0.2.10"), null, false, BridgeActions(onForget = { calls += "forget" }))
+            }
+        }
 
         rule.onNodeWithText(string(R.string.bridge_offline_at, "192.0.2.10")).assertExists()
         rule.onNodeWithTag(SettingsTags.FORGET).tap()

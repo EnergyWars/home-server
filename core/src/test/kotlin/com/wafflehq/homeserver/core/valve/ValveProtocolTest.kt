@@ -76,6 +76,15 @@ class ShellyRpcTest {
     }
 
     @Test
+    fun `client sets the clock of the valve`() = runTest {
+        val client = ShellyValveClient(FakeBleRadio(device), ValveClientTiming(pollIntervalMs = 1))
+
+        client.setClock(ADDRESS, ClockTime(1_800_000_000, 3_600))
+
+        assertEquals(1_800_000_000L to 3_600, device.clock)
+    }
+
+    @Test
     fun `client switches between position and thermostat mode`() = runTest {
         val radio = FakeBleRadio(device)
         val client = ShellyValveClient(radio, ValveClientTiming(pollIntervalMs = 1))

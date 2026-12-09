@@ -14,6 +14,7 @@ class ThermostatClient(
     private val listener: TrvStatusListener = TrvStatusListener.None,
     private val direct: ThermostatControl = control,
     private val memory: TrvSettingsRepository,
+    private val roomTemperature: suspend (String) -> Double? = { null },
 ) {
     private val mutex = Mutex()
 
@@ -49,6 +50,8 @@ class ThermostatClient(
 
     suspend fun calibrateValve(address: String): ValveStatusDto = session(address, { it }) { control.calibrateValve(address) }
 
+    suspend fun syncClock(address: String): ValveStatusDto = session(address, { it }) { control.syncClock(address) }
+
     suspend fun deviceChanged() = listener.onDeviceChanged()
 
     suspend fun forget() = mutex.withLock { listener.onRemoved() }
@@ -64,6 +67,7 @@ class ThermostatClient(
                     val status = statusOf(it)
                     remember(address, status)
                     listener.onStatus(status)
+                    listener.onRoomTemperature(roomTemperature(address))
                 }
             } catch (error: ValveException) {
                 listener.onFailure(error.error)

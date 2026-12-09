@@ -23,15 +23,16 @@ class HistorySync(
             observer.onNotConfigured()
             return true
         }
-        return try {
-            observer.onSnapshot(api.fetchSnapshot(), ChangeOrigin())
-            true
+        val snapshot = try {
+            api.fetchSnapshot()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
             observer.onSnapshotFailed(error.toHueError())
-            false
+            return false
         }
+        observer.onSnapshot(snapshot, ChangeOrigin())
+        return true
     }
 
     companion object {

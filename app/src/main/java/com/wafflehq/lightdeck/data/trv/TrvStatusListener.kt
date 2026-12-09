@@ -7,6 +7,8 @@ import com.wafflehq.homeserver.core.valve.ValveError
 interface TrvStatusListener {
     suspend fun onStatus(status: ValveStatusDto)
 
+    suspend fun onRoomTemperature(celsius: Double?) {}
+
     suspend fun onFailure(error: ValveError)
 
     suspend fun onBattery(percent: Int)

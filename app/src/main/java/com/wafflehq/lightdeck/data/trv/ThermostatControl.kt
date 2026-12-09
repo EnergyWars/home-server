@@ -1,5 +1,6 @@
 package com.wafflehq.lightdeck.data.trv
 
+import com.wafflehq.homeserver.core.valve.ClockTime
 import com.wafflehq.homeserver.core.valve.ShellyValveClient
 import com.wafflehq.homeserver.core.valve.ValveCalibration
 import com.wafflehq.homeserver.core.valve.ValveError
@@ -30,9 +31,16 @@ interface ThermostatControl {
     suspend fun setTemperatureOffset(address: String, celsius: Double): ValveCalibration
 
     suspend fun calibrateValve(address: String): ValveStatusDto
+
+    suspend fun syncClock(address: String): ValveStatusDto
 }
 
-class DirectThermostatControl(private val client: ShellyValveClient) : ThermostatControl {
+class DirectThermostatControl(
+    private val client: ShellyValveClient,
+    private val now: () -> ClockTime = { ClockTime.system() },
+) : ThermostatControl {
+    override suspend fun syncClock(address: String) = client.setClock(address, now())
+
     override suspend fun readStatus(address: String) = client.readStatus(address)
 
     override suspend fun setTarget(address: String, celsius: Double) = client.setTarget(address, celsius)
@@ -95,6 +103,8 @@ class ServerThermostatControl(
 
     override suspend fun calibrateValve(address: String) = status { api.calibrateValve(address) }
 
+    override suspend fun syncClock(address: String) = status { api.syncValveClock(address) }
+
     private suspend fun status(call: suspend () -> ValveDto): ValveStatusDto = valve(call).requireStatus()
 
     private suspend fun calibration(call: suspend () -> ValveDto): ValveCalibration {
@@ -148,6 +158,8 @@ class RoutedThermostatControl(
         call(address) { it.setTemperatureOffset(address, celsius) }
 
     override suspend fun calibrateValve(address: String) = call(address) { it.calibrateValve(address) }
+
+    override suspend fun syncClock(address: String) = call(address) { it.syncClock(address) }
 
     private suspend fun <T> call(address: String, block: suspend (ThermostatControl) -> T): T {
         val available = routes.filterKeys { it in routesFor(address) }

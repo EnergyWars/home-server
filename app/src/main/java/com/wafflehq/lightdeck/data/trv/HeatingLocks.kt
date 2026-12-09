@@ -86,6 +86,9 @@ interface HeatingLocks {
     }
 }
 
+internal fun TrvAdvertisement.toBle() =
+    BleAdvertisement(address, name, rssi, manufacturerData.keys, serviceData, manufacturerData)
+
 class SyncedHeatingLocks(
     private val api: HomeServerApi,
     private val cache: HeatingLockCache,
@@ -189,9 +192,6 @@ class SyncedHeatingLocks(
 
     private fun compare(value: Double, comparison: Comparison, threshold: Double): Boolean =
         if (comparison == Comparison.BELOW) value < threshold else value > threshold
-
-    private fun TrvAdvertisement.toBle() =
-        BleAdvertisement(address, name, rssi, manufacturerData.keys, serviceData, manufacturerData)
 
     private companion object {
         const val SCAN_MILLIS = 4_000L

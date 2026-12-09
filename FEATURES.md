@@ -40,6 +40,7 @@ Raspberry-Pi-Server für Philips Hue, Shelly BLU TRV, SwitchBot-Türsensor und S
 - Verwaltung: Ventile umbenennen und entfernen. Der Status wird regelmäßig abgefragt.
 
 - **Externer Raumfühler:** Jedem Ventil lässt sich ein Sensor mit Temperatur zuweisen. Der Server sendet dessen Wert an das Ventil (`TRV.SetExternalTemperature`): bei Änderungen ab 0,3 °C (höchstens alle 2 Minuten), sonst alle 15 Minuten. Liefert der Sensor länger als 30 Minuten nichts, regelt das Ventil wieder mit dem eingebauten Fühler.
+- **Uhr stellen:** `POST /valves/{adresse}/clock` setzt die Uhr des Thermostats auf Zeit und Zeitzone des Servers (`Sys.SetTime`).
 
 ### Tür- und Klimasensoren (Bluetooth LE)
 - **SwitchBot Contact Sensor:** offen/geschlossen (auch „zu lange offen“ zählt als offen), Bewegung, hell/dunkel, Tastendruck, Batterie.
@@ -57,6 +58,8 @@ Raspberry-Pi-Server für Philips Hue, Shelly BLU TRV, SwitchBot-Türsensor und S
 
 ### Routinen
 - Pro Routine: Name, aktiv/inaktiv, Cooldown, Auslöser (ODER-verknüpft), Bedingungen (UND-verknüpft) und Aktionen (nacheinander).
+- **Varianten:** Eine Routine kann mehrere Varianten mit je eigenen Auslösern und Bedingungen haben (z. B. „um 5 Uhr, falls Licht an“ oder „beim Fensteröffnen, falls Licht aus“). Alle starten dieselben Aktionen. Ein Auslöser prüft nur die Bedingungen seiner Variante.
+- Ein erneuter Auslöser startet eine laufende Routine nur neu, wenn seine Bedingungen erfüllt sind und kein Cooldown läuft.
 - **Auslöser:**
   - Uhrzeit (Eingabe über den Schnell-Zeitpicker, auch bei „Zeitfenster“), Sonnenauf- oder -untergang mit Versatz, Intervall;
   - Bewegung, keine Bewegung seit X Minuten;
@@ -72,7 +75,7 @@ Raspberry-Pi-Server für Philips Hue, Shelly BLU TRV, SwitchBot-Türsensor und S
   - Verzögerung.
 - Hue- und Ventil-Ereignisse lassen sich frei kombinieren.
 - Die Validierung prüft z. B. leeren Namen, fehlende Auslöser oder Aktionen, unbekannte Geräte und ungültige Werte. Sie ist auch einzeln über die API aufrufbar.
-- Routinen lassen sich manuell ausführen. Jeder Lauf und jeder Fehler wird als Ereignis protokolliert.
+- Routinen lassen sich manuell ausführen. Jeder Lauf und jeder Fehler wird als Ereignis protokolliert und ins Server-Log geschrieben.
 
 ### Ereignisse
 - Protokoll aller Ereignisse aus Hue, Ventil, Funksensoren, Routinen, Heizsperren und Server. Abfrage seitenweise mit Quellenfilter.
@@ -100,6 +103,25 @@ Die App ersetzt Lightdeck/HomeDeck und wird als Update darüber installiert (App
 - **Nur Server:** alles über den Raspberry Pi; direkte Kopplungen werden nicht genutzt.
 - **Nur direkt:** wie das frühere Lightdeck, ohne Server. Routinen, Ereignisse und Server-Einstellungen brauchen den Server.
 - Beide Wege liefern dieselben Daten und Befehle (gemeinsames Modul `core`), deshalb verhalten sich Startseite, Gruppen, Widgets, Statistik und Benachrichtigungen in jeder Verbindungsart gleich.
+
+### Dashboard auf der Startseite
+
+- Oben auf der Startseite: je Klimasensor eine Karte mit Ringanzeige für Temperatur und Luftfeuchtigkeit (ohne Sensor die effektive Temperatur des Thermostats), darunter eine Lichtkarte (Schalter für alle Lichter, je Raum ein antippbarer Chip) und die Heizventil-Stellung in Prozent mit Zieltemperatur.
+- Temperaturfarbe: 19–22 °C grün („Angenehm“), darunter dunkelblau („Kühl“) und ab unter 16 °C hellblau („Kalt“), darüber gelb („Warm“) und ab 25 °C rot („Heiß“), mit fließenden Übergängen.
+- Fensterkarte „Fenster und Türen“: je Tür-/Fenstersensor eine Zeile mit offen/geschlossen (ohne aktuelles Signal „–“, offen in Warnfarbe). Erscheint nur, wenn Sensoren eingetragen sind.
+- Anpassen: Der Regler-Button oben auf der Startseite öffnet einen Dialog. Dort lassen sich die Karten (Temperatur und Feuchte, Fenster und Türen, Lichter, Heizventil) per Pfeil nach oben/unten umsortieren und per Schalter ein- oder ausblenden. Unter jeder Karte lässt sich jedes einzelne Element per Häkchen ein- oder ausblenden (jeder Klimasensor, jeder Tür-/Fenstersensor, „Alle“ und jeder Lichtraum); eine Karte ohne sichtbare Elemente verschwindet. Die Einstellung wird nur auf dem Handy gespeichert und gilt auch für das Dashboard-Widget (Klimasensor, Ventil, „Alle“-Schalter und Räume); Fenster und Türen zeigt das Widget nicht.
+- Aktualisiert alle 30 Sekunden; Tippen auf die Klimakarte öffnet den Verlauf, auf die Ventil-Kachel die Heizung. Klima- und Fenstersensoren brauchen den Server.
+
+### Interaktive Diagramme
+
+- Alle Verlaufsdiagramme (Verlauf und Statistik) reagieren auf Antippen und Wischen und zeigen Zeitpunkt und Wert.
+- Temperatur und Luftfeuchtigkeit werden als Liniendiagramme dargestellt (Temperatur in der Temperaturfarbe, Lücken ohne Messwert bleiben offen).
+
+### Sensoren am Handy
+
+- Beim Verbinden mit dem Server übernimmt die App die eingetragenen Tür- und Klimasensoren (Adresse, Name, Art) auf das Handy.
+- Auf der Sensorseite empfängt das Handy ihre Funkwerte selbst per Bluetooth (Automatisch und Nur direkt). Ist der Server nicht erreichbar, erscheint ein Hinweis und die übernommenen Sensoren bleiben nutzbar. Suchen, Hinzufügen, Umbenennen, Entfernen, Verlauf und Routinen brauchen den Server.
+- **Uhr stellen** (Shelly BLU H&T Display): Das Handy koppelt das Thermometer (Setup-Modus) und schreibt Zeit und Zeitzone. Nach der Umstellung auf Sommer-/Winterzeit erneut stellen.
 
 ### Bridge verbinden (Einrichtung)
 
@@ -164,6 +186,10 @@ Die App ersetzt Lightdeck/HomeDeck und wird als Update darüber installiert (App
 - **Widget:** zeigt Betriebsart, Solltemperatur bzw. Stufe und Batteriestand.
 
 - Eigene Seite „Heizung“ im Seitenmenü (zusätzlich zum Abschnitt auf der Startseite) für Kopplung, Details, Umbenennen und Entfernen. Thermostate werden je nach Verbindungsart über den Server oder direkt per Bluetooth LE gesteuert (ohne Cloud). Direkt am Handy kann ein Thermostat gekoppelt sein, am Server beliebig viele; bei mehreren erscheint oben eine Auswahl (Chips), die gewählte gilt auch für Startseite und Widget. Unter den Werten steht, worüber das Thermostat gesteuert wird (Server, Bluetooth oder Server mit Bluetooth als Ausweichweg).
+- **Zusätzlich am Handy koppeln:** Bei einem am Server gekoppelten Thermostat (Verbindungsart Automatisch) bietet die Seite „Auch mit diesem Handy koppeln“ an: Anleitung, Bluetooth-Berechtigung, Suche (30 s), Android-Kopplung, Statusprüfung. Am Handy ist weiterhin nur ein Thermostat möglich.
+- **Uhr stellen:** Button auf der Seite „Heizung“, über den Server oder direkt per Bluetooth (dann mit der Zeit des Handys).
+- **Raumfühler:** Auswahl auf der Seite „Heizung“ für Server-Thermostate; ist noch kein Thermometer hinzugefügt, steht dort ein Hinweis.
+- **Zwei Temperaturen:** „Effektive Temperatur“ (verknüpfter Raumfühler, ohne Verknüpfung oder ohne aktuellen Wert der Fühler des Ventils) und „Temperatur am Ventil“. Das Widget zeigt als „Raum“ die effektive Temperatur. Der Server liefert den Wert des Raumfühlers als `externalCelsius` mit dem Ventil.
 - Koppeln: Anleitung auf der Seite (Drehknopf 4× in 10 Sekunden hin und her, Bluetooth-Pairing wählen, bis „bLe“ blinkt). „Thermostat suchen“ fragt die Berechtigungen an und sucht 30 Sekunden (abbrechbar, auch per Zurück). Gelistet werden Shelly-Geräte mit Adresse und Signalstärke (nur die Adresse, wenn keine Stärke bekannt ist), erkannte Thermostate zuerst. „Koppeln“ stößt die Android-Bluetooth-Kopplung an, liest zur Prüfung den Status und speichert das Gerät erst bei Erfolg. Ist der Server verbunden (Automatisch oder Nur Server), sucht und koppelt stattdessen der Raspberry Pi (keine Handy-Berechtigung nötig); ist er nicht erreichbar, sucht im Modus Automatisch das Handy. Weitere Thermostate kommen über „Ventil hinzufügen“ dazu.
 - Anzeige: Solltemperatur (groß), Raumtemperatur, Ventilöffnung, Batteriestand (vom Server bzw. aus den BTHome-Funkmeldungen, solange die Seite offen ist) und Warnungen (nicht kalibriert, nicht montiert, Batterie schwach, externe Temperatur fehlt).
 - Bedienung: „Kälter“/„Wärmer“ in 0,5-°C-Schritten (4–30 °C); mehrere Tipps werden nach 0,9 Sekunden als ein Befehl gesendet, bei Fehlern gilt wieder der letzte bekannte Wert. Boost für 30 Minuten starten und beenden.
@@ -186,6 +212,16 @@ Die App ersetzt Lightdeck/HomeDeck und wird als Update darüber installiert (App
 ### Heizsperren
 
 - Eigene Seite im Seitenmenü (braucht den Server): Liste mit Beschreibung und Kennzeichen „aktiv“, ein-/ausschalten, anlegen, bearbeiten, löschen. Der Editor bietet alle Einstellungen der Sperre; eine neue Sperre ist mit dem ersten Türsensor „offen“ vorbelegt.
+
+### Dashboard-Widget
+
+- Homescreen-Widget „Dashboard“ (4×2): Temperatur (Thermometer-Symbol in der Temperaturfarbe, mit Einordnung), Luftfeuchtigkeit, Ventilöffnung und darunter Lichtschalter „Alle“ plus bis zu drei Räume. Tippen auf die Werte öffnet die App. Schlägt eine Aktualisierung fehl (kein Netz, Server oder Bridge kurz nicht erreichbar), behält das Widget die zuletzt bekannten Lichter und Messwerte; „Lichter nicht erreichbar“ erscheint nur, solange noch nie Lichter geladen wurden oder keine Bridge eingerichtet ist.
+- Aktualisierung im Minutentakt wie die Licht-Widgets; Temperatur und Feuchte kommen vom Server. Nicht bestätigte Werte werden als „–“ gezeigt, ohne erreichbare Bridge entfallen die Schalter.
+
+### Heizstufen-Widget
+
+- Homescreen-Widget „Heizstufe“ (1×1): Symbol und Farbe zeigen den Status (Flamme = heizt, Schneeflocke = Stufe 0, Thermometer = keine Wärme nötig, Schloss = gesperrt, Warnsymbol = Fehler; hervorgehoben während des Sendens), darunter Stufe bzw. Solltemperatur.
+- Tippen öffnet ein Popup über dem Homescreen mit den Stufen 0–5, „Aktualisieren“ und „Schließen“; bei Heizsperre ist nur Stufe 0 wählbar. Ohne Thermostat öffnet Tippen die App.
 
 ### Heizungs-Widget
 
@@ -234,8 +270,9 @@ Die App ersetzt Lightdeck/HomeDeck und wird als Update darüber installiert (App
 
 ### Routinen
 
-- Liste mit lesbarer Beschreibung (Wann/Dann), aktivieren/deaktivieren, sofort ausführen, löschen.
-- Editor für alle Auslöser, Bedingungen und Aktionen; Reihenfolge der Aktionen änderbar; Server-Validierung mit Hinweisen.
+- Liste mit lesbarer Beschreibung (Wann/Dann), aktivieren/deaktivieren, löschen.
+- „Testen“ führt eine Routine sofort aus (ohne Bedingungen und Cooldown) und meldet Erfolg oder Fehler; dauert der Lauf länger als etwa 5 Sekunden, bleibt es bei „gestartet“.
+- Editor für alle Auslöser, Bedingungen und Aktionen, mit „Oder-Variante hinzufügen“ für weitere Varianten; die KI-Erstellung kann ebenfalls Varianten anlegen; Reihenfolge der Aktionen änderbar; Server-Validierung mit Hinweisen.
 - KI-Erstellung: Gemini erzeugt eine Routine aus einer Beschreibung in Alltagssprache.
 - Routinen laufen auf dem Server und brauchen eine Server-Verbindung.
 
@@ -253,16 +290,16 @@ Die App ersetzt Lightdeck/HomeDeck und wird als Update darüber installiert (App
 
 ### Einstellungen
 
-- **Server-Verbindung:** Server-URL und API-Token; die Verbindung wird vor dem Speichern geprüft, das Token verschlüsselt gespeichert (Android Keystore, AES-GCM). Trennen ist möglich.
-- **Verbindungsart:** „Automatisch“ (Standard: direkt, sonst über den Server), „Nur Server“ oder „Nur direkt“, mit Erklärung und Anzeige des aktuell genutzten Wegs.
-- **Hue Bridge (direkt):** Name, Adresse, Bridge-ID, Verbindungsstatus, Zertifikatsstatus und ggf. Fehlermeldung. „Neu verbinden“ öffnet die Einrichtung; „Bridge trennen“ (mit Bestätigung) löscht den App-Schlüssel vom Gerät.
-- **Hue Bridge am Server:** Suche, Koppeln, App-Key übernehmen, Trennen – für die Bridge-Verbindung des Raspberry Pi.
+Die Einstellungen sind in zwei Gruppen gegliedert: „Geräte & Verbindung“ (Verbindung, Hue Bridge, Standort & Server) und „App“ (Anzeige, KI-Assistent, Über die App).
+
+- **Verbindung:** Oben die Verbindungsart („Automatisch“ = Standard: direkt, sonst über den Server; „Nur Server“; „Nur direkt“) mit Erklärung, aktuell genutztem Weg und Aktualisierungsintervall (2, 5, 10 oder 30 Sekunden, Standard 5). Darunter der Home-Server: URL und API-Token; die Verbindung wird vor dem Speichern geprüft, das Token verschlüsselt gespeichert (Android Keystore, AES-GCM). Trennen ist möglich.
+- **Hue Bridge:** Umschalter „Dieses Handy“ / „Server“.
+  - Dieses Handy: Name, Adresse, Bridge-ID, Verbindungsstatus, Zertifikatsstatus und ggf. Fehlermeldung. „Neu verbinden“ öffnet die Einrichtung; „Bridge trennen“ (mit Bestätigung) löscht den App-Schlüssel vom Gerät.
+  - Server: Suche, Koppeln, App-Key übernehmen, Trennen – für die Bridge-Verbindung des Raspberry Pi.
 - **Standort & Server:** Standort (Sonnenzeiten), Abfrageintervall der Ventile, Aufbewahrung der Ereignisse.
-- **Anzeige:** Design (System/Hell/Dunkel), Aktualisierungsintervall (2, 5, 10 oder 30 Sekunden, Standard 5) und obere Navigationsleiste aus der Lib (einklappbar, Halbkreis-Pfeilsymbol ein/aus, Position links/Mitte/rechts, Wisch-Haltedauer).
-- **Farben:** Farbthemen des WaffleHQ-Designsystems (aus dem Basis-Projekt).
+- **Anzeige:** Design (System/Hell/Dunkel), Farben (Farbthemen des WaffleHQ-Designsystems) und obere Navigationsleiste aus der Lib (einklappbar, Halbkreis-Pfeilsymbol ein/aus, Position links/Mitte/rechts, Wisch-Haltedauer).
 - **KI-Assistent (Gemini):** eigener API-Schlüssel und Modell für die KI-Erstellung von Routinen.
-- **Lizenzen:** Open-Source-Lizenzen der Bibliotheken und Schriften.
-- **Build-Version:** Zeitstempel des Builds (`BuildConfig.BUILD_TIME_MILLIS`, lokal formatiert); rein informativ.
+- **Über die App:** Open-Source-Lizenzen der Bibliotheken und Schriften sowie die Build-Version (Zeitstempel des Builds, `BuildConfig.BUILD_TIME_MILLIS`, lokal formatiert; rein informativ).
 
 ### Zurück-Verlauf
 
@@ -291,5 +328,5 @@ Die App ersetzt Lightdeck/HomeDeck und wird als Update darüber installiert (App
 - Eigener `X509TrustManager` (`PinningTrustManager` in `core`) ist nötig, weil die Bridge ein selbst signiertes Zertifikat nutzt; er prüft den gepinnten Schlüssel strikt.
 - `google-http-client` (Lint-Warnung „TrustAllX509TrustManager“) kommt transitiv über die Settings-Lib (Google-Drive-Backup) und wird von der App nicht genutzt.
 - Lampen-Vorschaufarben werden aus den Bridge-Daten berechnet; Homescreen-Widgets nutzen Glance mit `GlanceTheme`-Farben (siehe `styling-exceptions.md`).
-- Türsensor, H&T, dauerhaftes Mithören über BlueZ und der externe Raumfühler sind nicht an echten Geräten geprüft. Quellen der Protokolle: https://github.com/sblibs/pySwitchbot (MIT) und https://shelly-api-docs.shelly.cloud/docs-ble/ .
+- H&T, das Stellen der Uhr (Thermostat und Thermometer) und das Mithören der Sensoren am Handy sind nicht an echten Geräten geprüft. Quellen der Protokolle: https://github.com/sblibs/pySwitchbot (MIT) und https://shelly-api-docs.shelly.cloud/docs-ble/ (Uhr: .../Devices/BLU_ZB/ht_display/ und .../Devices/BLU_ZB/trv) .
 - Die gleichzeitige Bluetooth-Kopplung eines Thermostats mit Raspberry Pi und Handy ist nicht am echten Gerät geprüft.

@@ -97,11 +97,10 @@
     <string name="settings_bridge_not_pinned">Not pinned</string>
     <string name="settings_bridge_pinned">Pinned on first connection</string>
     <string name="settings_bridge_status">Status</string>
-    <string name="settings_bridge_sub">Connection, pairing and app key</string>
+    <string name="settings_bridge_sub">Phone or server pairing</string>
     <string name="settings_bridge_title">Hue Bridge</string>
     <string name="settings_disconnect_message">The app key will be removed from this phone. Your presets stay saved.</string>
     <string name="settings_disconnect_title">Disconnect bridge?</string>
-    <string name="settings_group_bridge_sync">Synchronization</string>
     <string name="settings_poll_interval_label">Refresh states every</string>
     <string name="setup_app_key_label">App key</string>
     <string name="setup_bridge_default_name">Hue Bridge</string>

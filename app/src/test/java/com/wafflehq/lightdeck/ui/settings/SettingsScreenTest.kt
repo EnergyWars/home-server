@@ -43,14 +43,11 @@ class SettingsScreenTest {
                     SettingsNavigation(
                         onBack = { calls += "back" },
                         onOpenConnection = { calls += "connection" },
-                        onOpenMode = { calls += "mode" },
                         onOpenBridge = { calls += "bridge" },
-                        onOpenServerBridge = { calls += "server bridge" },
                         onOpenOptions = { calls += "options" },
                         onOpenDisplay = { calls += "display" },
-                        onOpenColors = { calls += "colors" },
                         onOpenGemini = { calls += "gemini" },
-                        onOpenLicenses = { calls += "licenses" },
+                        onOpenAbout = { calls += "about" },
                     ),
                 )
             }
@@ -58,41 +55,44 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun `settings home lists bridge display and colors`() {
+    fun `settings home groups devices and app entries`() {
         showSettings()
 
         rule.onNodeWithTag(AppScaffoldTestTags.TITLE).assertTextEquals("Settings")
-        rule.onNodeWithTag(SettingsHomePageTestTags.entry("Hue Bridge (direct)")).assertIsDisplayed()
+        rule.onNodeWithTag(SettingsHomePageTestTags.entry("Connection")).assertIsDisplayed()
+        rule.onNodeWithTag(SettingsHomePageTestTags.entry("Hue Bridge")).assertIsDisplayed()
         rule.onNodeWithTag(SettingsHomePageTestTags.entry("Display")).assertIsDisplayed()
-        rule.onNodeWithTag(SettingsHomePageTestTags.entry("Colors")).assertIsDisplayed()
+        rule.onNodeWithTag(SettingsHomePageTestTags.entry("Colors")).assertDoesNotExist()
     }
 
     @Test
-    fun `settings home shows the build version entry with the formatted build time`() {
-        showSettings()
+    fun `about page shows the build version and opens the licenses`() {
+        rule.setContent {
+            BaseAppTheme(themeMode = ThemeMode.LIGHT) {
+                AboutSettingsScreen(onBack = { calls += "back" }, onOpenLicenses = { calls += "licenses" })
+            }
+        }
 
-        rule.onNodeWithTag(SettingsHomePageTestTags.entry("Build version")).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(BuildTimeFormatter.format(BuildConfig.BUILD_TIME_MILLIS)).assertIsDisplayed()
+        rule.onNodeWithTag(SettingsHomePageTestTags.entry("Open source licenses")).performClick()
+        rule.onNodeWithTag(AppScaffoldTestTags.BACK).performClick()
+
+        assertEquals(listOf("licenses", "back"), calls)
     }
 
     @Test
     fun `entries and back button invoke their callbacks`() {
         showSettings()
 
-        listOf(
-            "Server connection", "Connection type", "Hue Bridge (direct)", "Hue Bridge on the server", "Location & server",
-            "Display", "Colors", "AI assistant", "Open source licenses",
-        ).forEach { rule.onNodeWithTag(SettingsHomePageTestTags.entry(it)).performScrollTo().performClick() }
+        listOf("Connection", "Hue Bridge", "Location & server", "Display", "AI assistant", "About")
+            .forEach { rule.onNodeWithTag(SettingsHomePageTestTags.entry(it)).performScrollTo().performClick() }
         rule.onNodeWithTag(AppScaffoldTestTags.BACK).performClick()
 
-        assertEquals(
-            listOf("connection", "mode", "bridge", "server bridge", "options", "display", "colors", "gemini", "licenses", "back"),
-            calls,
-        )
+        assertEquals(listOf("connection", "bridge", "options", "display", "gemini", "about", "back"), calls)
     }
 
     @Test
-    fun `display settings shows theme mode and poll interval`() {
+    fun `display settings shows the theme mode`() {
         val repository = SettingsRepository(FakePreferencesDataStore())
         val viewModel = SettingsViewModel(repository)
         rule.setContent {
@@ -104,13 +104,9 @@ class SettingsScreenTest {
 
         rule.onNodeWithTag(AppScaffoldTestTags.TITLE).assertTextEquals("Display")
         rule.onNodeWithText("System default").assertIsDisplayed()
-        rule.onNodeWithText("5 seconds").assertIsDisplayed()
 
-        runBlocking {
-            repository.setThemeMode(ThemeMode.DARK)
-            repository.setPollIntervalSeconds(2)
-        }
-        rule.waitUntil(5_000) { textExists("Dark") && textExists("2 seconds") }
+        runBlocking { repository.setThemeMode(ThemeMode.DARK) }
+        rule.waitUntil(5_000) { textExists("Dark") }
 
         rule.onNodeWithTag(AppScaffoldTestTags.BACK).performClick()
         assertEquals(listOf("back"), calls)

@@ -1,5 +1,7 @@
 package com.wafflehq.lightdeck.ui.home
 
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
 import com.wafflehq.lightdeck.testutil.ThermostatHarness
 import android.app.Application
 import androidx.compose.material3.SnackbarHostState
@@ -47,6 +49,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import com.wafflehq.lightdeck.data.widget.DashboardWidgetHost
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -211,7 +214,16 @@ class HomeScreenTest {
         val api = FakeHueApi()
         val connection = MutableStateFlow<BridgeConnection?>(SampleConnection)
         val home = homeRepository(scope, connection, FakeApiFactory(api), interval = 0L)
-        val viewModel = HomeViewModel(home, presetRepository(), SettingsRepository(FakePreferencesDataStore()))
+        val viewModel = HomeViewModel(
+            home,
+            presetRepository(),
+            SettingsRepository(FakePreferencesDataStore()),
+            object : DashboardWidgetHost {
+                override suspend fun refresh() = Unit
+
+                override suspend fun anyPlaced() = false
+            },
+        )
         val opened = mutableListOf<String>()
         val radio = FakeTrvRadio()
         val heatingViewModel = ThermostatHarness(radio).let { HeatingViewModel(radio, it.client, it.settings, it.directory, it.api, it.locks) }
@@ -220,10 +232,14 @@ class HomeScreenTest {
             HomeRoute({}, {}, {}, { opened += it }, { opened += "setup" }, viewModel, heatingViewModel)
         }
         rule.waitUntil(5_000) { viewModel.uiState.value is HomeUiState.Ready }
-        rule.onNodeWithTag(ALL_SWITCH_TAG + "_expand").performClick()
-        rule.onNodeWithTag(ALL_OFF_TAG).performClick()
-        rule.onNodeWithTag(GROUP_SWITCH_TAG + Ceiling.id + "_expand").performClick()
-        rule.onNodeWithTag(OPEN_GROUP_TAG + Ceiling.id).performClick()
+        fun click(tag: String) {
+            rule.onNodeWithTag(HOME_LIST_TAG).performScrollToNode(hasTestTag(tag))
+            rule.onNodeWithTag(tag).performClick()
+        }
+        click(ALL_SWITCH_TAG + "_expand")
+        click(ALL_OFF_TAG)
+        click(GROUP_SWITCH_TAG + Ceiling.id + "_expand")
+        click(OPEN_GROUP_TAG + Ceiling.id)
         rule.waitUntil(5_000) { api.commands.isNotEmpty() }
 
         api.fetchError = HueException.Api("boom")
@@ -231,5 +247,17 @@ class HomeScreenTest {
         rule.waitUntil(5_000) { rule.onAllNodes(hasText(string(R.string.error_api))).fetchSemanticsNodes().isNotEmpty() }
 
         assertEquals(listOf("ceiling"), opened)
+    }
+
+    @Test
+    fun `edit button opens the dashboard editor`() {
+        var edits = 0
+        rule.setThemedContent {
+            HomeScreen(ready(), actions, SnackbarHostState(), {}, {}, {}, onEditDashboard = { edits++ })
+        }
+
+        rule.onNodeWithContentDescription(string(R.string.dashboard_edit)).performClick()
+
+        assertEquals(1, edits)
     }
 }

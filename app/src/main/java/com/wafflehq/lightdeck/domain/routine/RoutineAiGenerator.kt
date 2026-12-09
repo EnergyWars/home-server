@@ -88,6 +88,7 @@ class RoutineAiGenerator(private val gateway: GeminiGateway) {
             You create smart home automation routines. Reply only with JSON of the form {"routine": {...}}.
             Routine fields: name (string, language of the request), enabled (true), cooldownSeconds (int), triggers, conditions, actions.
             Every trigger, condition and action is an object with a "type" field. Only use ids from the device list.
+            Any trigger starts the routine if all conditions are met. If the request needs triggers with different conditions for the same actions, add "branches":[{"triggers":[...],"conditions":[...]}] with one entry per additional alternative.
             Triggers:
             {"type":"time","at":"HH:mm","days":["MONDAY",...]}
             {"type":"sun","event":"SUNRISE|SUNSET","offsetMinutes":int,"days":[...]}

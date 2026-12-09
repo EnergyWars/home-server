@@ -1,5 +1,8 @@
 package com.wafflehq.lightdeck.ui.settings
 
+import com.wafflehq.lib.navigation.settings.SettingsNavRow
+import com.wafflehq.lib.navigation.settings.SettingsGroupDivider
+import androidx.compose.ui.platform.testTag
 import com.wafflehq.lib.settings.topbar.TopBarSettingsGroup
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,13 +12,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wafflehq.lightdeck.R
 import com.wafflehq.lightdeck.data.model.ThemeMode
-import com.wafflehq.lightdeck.data.settings.SettingsRepository
 import com.wafflehq.lib.navigation.settings.SettingsDropdownField
 import com.wafflehq.lib.navigation.settings.SettingsGroup
 import com.wafflehq.lib.navigation.settings.SettingsScaffold
@@ -24,12 +25,10 @@ import com.wafflehq.lib.navigation.settings.SettingsScaffold
 fun DisplaySettingsScreen(
     onBack: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
+    onOpenColors: () -> Unit = {},
 ) {
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val topBar by viewModel.topBarSettings.collectAsStateWithLifecycle()
-    val pollInterval by viewModel.pollIntervalSeconds.collectAsStateWithLifecycle()
-    val intervals = SettingsRepository.POLL_INTERVAL_OPTIONS
-    val intervalLabels = intervals.map { pluralStringResource(R.plurals.settings_poll_interval_value, it, it) }
     val modes = ThemeMode.entries
     val labels = modes.map { stringResource(it.labelRes) }
 
@@ -52,14 +51,12 @@ fun DisplaySettingsScreen(
                     selectedIndex = modes.indexOf(themeMode),
                     onSelect = { index -> viewModel.onThemeModeSelected(modes[index]) },
                 )
-            }
-            SettingsGroup(label = stringResource(R.string.settings_group_bridge_sync)) {
-                SettingsDropdownField(
-                    label = stringResource(R.string.settings_poll_interval_label),
-                    value = intervalLabels[intervals.indexOf(pollInterval).coerceAtLeast(0)],
-                    options = intervalLabels,
-                    selectedIndex = intervals.indexOf(pollInterval).coerceAtLeast(0),
-                    onSelect = { index -> viewModel.onPollIntervalSelected(intervals[index]) },
+                SettingsGroupDivider()
+                SettingsNavRow(
+                    title = stringResource(R.string.settings_row_colors),
+                    subtitle = stringResource(R.string.settings_row_colors_sub),
+                    onClick = onOpenColors,
+                    modifier = Modifier.testTag(DISPLAY_COLORS_TAG),
                 )
             }
             TopBarSettingsGroup(
@@ -72,3 +69,5 @@ fun DisplaySettingsScreen(
         }
     }
 }
+
+const val DISPLAY_COLORS_TAG = "display_colors"

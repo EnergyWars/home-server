@@ -15,7 +15,7 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_title">Settings</string>
     <string name="settings_display_title">Display</string>
-    <string name="settings_display_sub">Theme</string>
+    <string name="settings_display_sub">Theme, colors and top bar</string>
     <string name="settings_row_colors">Colors</string>
     <string name="settings_row_colors_sub">Color roles, themes, import and export</string>
     <string name="settings_group_general">General</string>

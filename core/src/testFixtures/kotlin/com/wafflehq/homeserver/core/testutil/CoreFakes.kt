@@ -82,6 +82,7 @@ class FakeValveDevice(
     var minPosition: Int = 0,
 ) {
     var externalTemperature: Double? = null
+    var clock: Pair<Long, Int>? = null
     val calls = mutableListOf<String>()
     var calibrations = 0
     var rejectMethod: String? = null
@@ -144,6 +145,10 @@ class FakeValveDevice(
             }
             "TRV.SetExternalTemperature" -> {
                 externalTemperature = (params["t_C"] as JsonPrimitive?)?.content?.toDouble()
+                null
+            }
+            "Sys.SetTime" -> {
+                clock = (params["unixtime"] as JsonPrimitive).content.toLong() to (params["offset"] as JsonPrimitive).content.toInt()
                 null
             }
             "TRV.SetBoost" -> {

@@ -8,6 +8,7 @@ import com.wafflehq.lightdeck.data.history.SnapshotObserver
 import com.wafflehq.lightdeck.data.hue.ServerHueGateway
 import com.wafflehq.lightdeck.data.repository.HomeDataRepository
 import com.wafflehq.lightdeck.data.repository.HomeRepository
+import com.wafflehq.lightdeck.data.sensor.SensorRegistry
 import com.wafflehq.lightdeck.data.trv.ThermostatDirectory
 import com.wafflehq.lightdeck.data.trv.TrvSettingsRepository
 import com.wafflehq.lightdeck.domain.model.BridgeConnection
@@ -34,5 +35,6 @@ class ServerHomeFixture(
     val routing = HueRouting(modes, servers, bridges, { ServerHueGateway(api) }, { error("direct gateway not available") }, routeState)
     val home = HomeRepository(routing, presetRepository(), scope, SnapshotObserver.None, { 0L }) { 0L }
     val directory = ThermostatDirectory(trv, api, modes, servers, scope)
-    val data = HomeDataRepository(home, directory, api, scope)
+    val sensors = SensorRegistry(FakePreferencesDataStore())
+    val data = HomeDataRepository(home, directory, api, scope, sensors)
 }

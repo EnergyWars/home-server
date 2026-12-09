@@ -7,6 +7,7 @@ import com.wafflehq.homeserver.shared.model.SensorDto
 import com.wafflehq.homeserver.shared.model.SensorHistoryReportDto
 import com.wafflehq.homeserver.shared.model.SensorKind
 import com.wafflehq.lightdeck.data.api.HomeServerApi
+import com.wafflehq.lightdeck.data.api.ServerException
 import com.wafflehq.homeserver.shared.model.BridgeStatusDto
 import com.wafflehq.homeserver.shared.model.DiscoveredBridgeDto
 import com.wafflehq.homeserver.shared.model.EventPageDto
@@ -41,6 +42,7 @@ class FakeHomeServerApi : HomeServerApi {
     var routineList: List<RoutineDto> = listOf(ServerTestData.routine)
     var issues: List<RoutineIssue> = emptyList()
     var runResult: RoutineRunDto = RoutineRunDto(routineId = "r1", started = true)
+    var onRunRoutine: (String) -> Unit = {}
     var eventPages: MutableList<EventPageDto> = mutableListOf(EventPageDto(ServerTestData.events))
     val lightCommands = mutableListOf<Pair<String, LightCommandDto>>()
     val groupCommands = mutableListOf<Pair<String, LightCommandDto>>()
@@ -51,6 +53,7 @@ class FakeHomeServerApi : HomeServerApi {
     var valveReport: ValveHistoryReportDto = ServerTestData.valveHistory
     val historyQueries = mutableListOf<Triple<Long, Long, HistoryResolution>>()
     var sensorList: List<SensorDto> = emptyList()
+    var sensorError: ServerException? = null
     var sensorCandidates: List<SensorCandidateDto> = listOf(ServerTestData.sensorCandidate)
     var lockList: List<HeatingLockDto> = emptyList()
     var activeLockIds: Set<String> = emptySet()
@@ -144,12 +147,17 @@ class FakeHomeServerApi : HomeServerApi {
         return valve(address).copy(temperatureOffset = offset)
     }
 
+    override suspend fun syncValveClock(address: String) = valve(address).also { record("syncValveClock", address) }
+
     override suspend fun calibrateValve(address: String): ValveDto {
         record("calibrateValve", address)
         return valve(address).let { dto -> dto.copy(status = dto.status?.let { it.copy(issues = it.issues - ValveIssue.NOT_CALIBRATED) }) }
     }
 
-    override suspend fun sensors() = sensorList.also { record("sensors") }
+    override suspend fun sensors(): List<SensorDto> {
+        sensorError?.let { throw it }
+        return sensorList.also { record("sensors") }
+    }
     override suspend fun scanSensors() = sensorCandidates.also { record("scanSensors") }
     override suspend fun addSensor(address: String, name: String, kind: SensorKind): SensorDto {
         record("addSensor", address, name, kind)
@@ -221,7 +229,10 @@ class FakeHomeServerApi : HomeServerApi {
     }
 
     override suspend fun validateRoutine(routine: RoutineDto) = issues.also { record("validateRoutine") }
-    override suspend fun runRoutine(id: String) = runResult.also { record("runRoutine", id) }
+    override suspend fun runRoutine(id: String) = runResult.also {
+        record("runRoutine", id)
+        onRunRoutine(id)
+    }
 
     override suspend fun events(before: Long?, limit: Int, source: EventSource?): EventPageDto {
         record("events", before, source)

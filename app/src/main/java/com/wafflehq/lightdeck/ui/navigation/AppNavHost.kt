@@ -1,5 +1,8 @@
 package com.wafflehq.lightdeck.ui.navigation
 
+import com.wafflehq.lightdeck.ui.settings.HueBridgeSettingsRoute
+import com.wafflehq.lightdeck.ui.settings.ConnectionSettingsRoute
+import com.wafflehq.lightdeck.ui.settings.AboutSettingsScreen
 import com.wafflehq.lightdeck.ui.blesensors.BleSensorsRoute
 import com.wafflehq.lightdeck.ui.locks.HeatingLocksRoute
 import com.wafflehq.lightdeck.ui.locks.HeatingLockEditorRoute
@@ -11,11 +14,8 @@ import com.wafflehq.lightdeck.ui.lights.LightsRoute
 import com.wafflehq.lightdeck.ui.routines.RoutineEditorRoute
 import com.wafflehq.lightdeck.ui.routines.RoutineEditorViewModel
 import com.wafflehq.lightdeck.ui.routines.RoutinesRoute
-import com.wafflehq.lightdeck.ui.settings.BridgeRoute
-import com.wafflehq.lightdeck.ui.settings.ConnectionModeRoute
 import com.wafflehq.lightdeck.ui.settings.GeminiSettingsRoute
 import com.wafflehq.lightdeck.ui.settings.LicensesRoute
-import com.wafflehq.lightdeck.ui.settings.ServerConnectionRoute
 import com.wafflehq.lightdeck.ui.settings.ServerOptionsRoute
 import com.wafflehq.lightdeck.ui.settings.SettingsNavigation
 import com.wafflehq.lib.uicore.topbar.TopBarCollapseHost
@@ -46,7 +46,6 @@ import com.wafflehq.lightdeck.ui.heating.HeatingRoute
 import com.wafflehq.lightdeck.ui.home.HomeRoute
 import com.wafflehq.lightdeck.ui.sensors.SensorsRoute
 import com.wafflehq.lightdeck.ui.statistics.StatisticsRoute
-import com.wafflehq.lightdeck.ui.settings.BridgeSettingsRoute
 import com.wafflehq.lightdeck.ui.settings.ColorCategoryRoute
 import com.wafflehq.lightdeck.ui.settings.ColorSettingsRoute
 import com.wafflehq.lightdeck.ui.settings.DisplaySettingsScreen
@@ -72,8 +71,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val SETTINGS_BRIDGE = "settings_bridge"
     const val SETTINGS_CONNECTION = "settings_connection"
-    const val SETTINGS_MODE = "settings_mode"
-    const val SETTINGS_SERVER_BRIDGE = "settings_server_bridge"
+    const val SETTINGS_ABOUT = "settings_about"
     const val SETTINGS_OPTIONS = "settings_options"
     const val SETTINGS_GEMINI = "settings_gemini"
     const val SETTINGS_LICENSES = "settings_licenses"
@@ -155,6 +153,7 @@ fun AppNavHost() {
                                 onOpenGroup = { navController.navigate(Routes.group(it)) },
                                 onOpenSetup = openSetup,
                                 onOpenHeating = { navController.switchTo(Routes.HEATING) },
+                                onOpenHistory = { navController.switchTo(Routes.HISTORY) },
                             )
                         }
                         composable(Routes.SENSORS) {
@@ -236,25 +235,26 @@ fun AppNavHost() {
                                 SettingsNavigation(
                                     onBack = { navController.popBackStack() },
                                     onOpenConnection = { navController.navigate(Routes.SETTINGS_CONNECTION) },
-                                    onOpenMode = { navController.navigate(Routes.SETTINGS_MODE) },
                                     onOpenBridge = { navController.navigate(Routes.SETTINGS_BRIDGE) },
-                                    onOpenServerBridge = { navController.navigate(Routes.SETTINGS_SERVER_BRIDGE) },
                                     onOpenOptions = { navController.navigate(Routes.SETTINGS_OPTIONS) },
                                     onOpenDisplay = { navController.navigate(Routes.SETTINGS_DISPLAY) },
-                                    onOpenColors = { navController.navigate(Routes.SETTINGS_COLORS) },
                                     onOpenGemini = { navController.navigate(Routes.SETTINGS_GEMINI) },
-                                    onOpenLicenses = { navController.navigate(Routes.SETTINGS_LICENSES) },
+                                    onOpenAbout = { navController.navigate(Routes.SETTINGS_ABOUT) },
                                 ),
                             )
                         }
-                        composable(Routes.SETTINGS_CONNECTION) { ServerConnectionRoute(onBack = { navController.popBackStack() }) }
-                        composable(Routes.SETTINGS_MODE) { ConnectionModeRoute(onBack = { navController.popBackStack() }) }
-                        composable(Routes.SETTINGS_SERVER_BRIDGE) { BridgeRoute(onBack = { navController.popBackStack() }) }
+                        composable(Routes.SETTINGS_CONNECTION) { ConnectionSettingsRoute(onBack = { navController.popBackStack() }) }
+                        composable(Routes.SETTINGS_ABOUT) {
+                            AboutSettingsScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenLicenses = { navController.navigate(Routes.SETTINGS_LICENSES) },
+                            )
+                        }
                         composable(Routes.SETTINGS_OPTIONS) { ServerOptionsRoute(onBack = { navController.popBackStack() }) }
                         composable(Routes.SETTINGS_GEMINI) { GeminiSettingsRoute(onBack = { navController.popBackStack() }) }
                         composable(Routes.SETTINGS_LICENSES) { LicensesRoute(onBack = { navController.popBackStack() }) }
                         composable(Routes.SETTINGS_BRIDGE) {
-                            BridgeSettingsRoute(
+                            HueBridgeSettingsRoute(
                                 onBack = { navController.popBackStack() },
                                 onOpenSetup = openSetup,
                             )
@@ -262,6 +262,7 @@ fun AppNavHost() {
                         composable(Routes.SETTINGS_DISPLAY) {
                             DisplaySettingsScreen(
                                 onBack = { navController.popBackStack() },
+                                onOpenColors = { navController.navigate(Routes.SETTINGS_COLORS) },
                             )
                         }
                         composable(Routes.SETTINGS_COLORS) {

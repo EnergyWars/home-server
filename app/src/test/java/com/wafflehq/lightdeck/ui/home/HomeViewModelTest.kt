@@ -22,12 +22,16 @@ import com.wafflehq.lightdeck.testutil.sampleSnapshot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import com.wafflehq.lightdeck.data.widget.DashboardWidgetHost
+import com.wafflehq.lightdeck.domain.dashboard.DashboardCard
+import com.wafflehq.lightdeck.domain.dashboard.DashboardLayout
 import org.junit.Rule
 import org.junit.Test
 
@@ -40,10 +44,18 @@ class HomeViewModelTest {
     private val connection = MutableStateFlow<BridgeConnection?>(SampleConnection)
     private val presets = presetRepository()
     private val settings = SettingsRepository(FakePreferencesDataStore())
+    private var widgetRefreshes = 0
+    private val widgets = object : DashboardWidgetHost {
+        override suspend fun refresh() {
+            widgetRefreshes++
+        }
+
+        override suspend fun anyPlaced() = true
+    }
 
     private fun TestScope.viewModel(): HomeViewModel {
         val home = homeRepository(workScope(), connection, FakeApiFactory(api), presets, clock = { 0L })
-        return HomeViewModel(home, presets, settings).also { keepCollecting(it.uiState) }
+        return HomeViewModel(home, presets, settings, widgets).also { keepCollecting(it.uiState) }
     }
 
     @Test
@@ -166,5 +178,19 @@ class HomeViewModelTest {
         val state = viewModel.uiState.value as HomeUiState.Ready
         assertEquals(listOf("Ceiling", "Desk lamp", "Kitchen"), state.groups.map { it.group.name })
         assertEquals(2, state.allLightsPosition)
+    }
+
+    @Test
+    fun `dashboard layout changes are stored`() = runTest {
+        val viewModel = viewModel()
+        keepCollecting(viewModel.dashboardLayout)
+        val layout = DashboardLayout().withVisibility(DashboardCard.WINDOWS, false)
+
+        viewModel.updateDashboardLayout(layout)
+        advanceUntilIdle()
+
+        assertEquals(layout, viewModel.dashboardLayout.value)
+        assertEquals(layout, settings.dashboardLayout.first())
+        assertEquals(1, widgetRefreshes)
     }
 }

@@ -86,4 +86,14 @@
     <string name="history_sensor_open_summary">Opened %1$d times · open for %2$s</string>
     <string name="history_sensor_temperature">Temperature: min %1$.1f °C · Ø %2$.1f °C · max %3$.1f °C</string>
     <string name="history_sensor_humidity">Humidity: min %1$.0f %% · Ø %2$.0f %% · max %3$.0f %%</string>
+    <string name="sensor_phone_only">Server not reachable. Values are received by this phone.</string>
+    <string name="heating_room_sensor_none">No thermometer added yet. Add one under door and climate sensors, then you can choose it here as the room sensor.</string>
+    <string name="heating_pair_phone">Also pair with this phone</string>
+    <string name="heating_pair_phone_steps">1. Turn the dial of the Shelly BLU TRV back and forth 4× within 10 seconds.\n2. Turn to Bluetooth pairing until “bLe” blinks.\n3. Tap “Pair” and confirm the Android prompt.\n\nHold the phone close to the thermostat.</string>
+    <string name="heating_clock_sync">Set clock</string>
+    <string name="heating_clock_synced">The thermostat clock was set.</string>
+    <string name="sensor_clock">Set clock</string>
+    <string name="sensor_clock_steps">1. Press the button on the thermometer once until “SEt” is shown.\n2. The first time, press it 4 more times until “BLe” appears.\n3. Tap “Set clock” and confirm the Android prompt.\n\nThe time of this phone is used. Repeat after the change to or from summer time.</string>
+    <string name="sensor_clock_set">The thermometer clock was set.</string>
+    <string name="sensor_clock_failed">The clock could not be set. Put the thermometer into setup mode, hold the phone close and try again.</string>
 </resources>

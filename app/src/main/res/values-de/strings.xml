@@ -15,7 +15,7 @@
     <string name="settings_theme_dark">Dunkel</string>
     <string name="settings_title">Einstellungen</string>
     <string name="settings_display_title">Anzeige</string>
-    <string name="settings_display_sub">Design</string>
+    <string name="settings_display_sub">Design, Farben und obere Leiste</string>
     <string name="settings_row_colors">Farben</string>
     <string name="settings_row_colors_sub">Farbrollen, Themes, Import und Export</string>
     <string name="settings_group_general">Allgemein</string>

@@ -109,6 +109,8 @@ class HttpHomeServerApi(
     )
     override suspend fun calibrateValve(address: String) = send("POST", ApiRoutes.valveCalibrate(address), EMPTY, ValveDto.serializer())
 
+    override suspend fun syncValveClock(address: String) = send("POST", ApiRoutes.valveClock(address), EMPTY, ValveDto.serializer())
+
     override suspend fun sensors() = get(ApiRoutes.SENSORS, ListSerializer(SensorDto.serializer()))
     override suspend fun scanSensors() = send("POST", ApiRoutes.SENSOR_SCAN, EMPTY, ListSerializer(SensorCandidateDto.serializer()))
     override suspend fun addSensor(address: String, name: String, kind: SensorKind) = send(

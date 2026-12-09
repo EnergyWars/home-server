@@ -43,6 +43,20 @@ class HistorySyncTest {
     }
 
     @Test
+    fun `observer errors are not reported as connection failures`() = runTest {
+        val failing = object : SnapshotObserver {
+            override suspend fun onSnapshot(snapshot: HomeSnapshot, origin: ChangeOrigin) = error("observer broke")
+            override suspend fun onSnapshotFailed(error: HueError) = observer.onSnapshotFailed(error)
+        }
+        val sync = HistorySync(FakeApiFactory(api).source(MutableStateFlow(SampleConnection)), failing, LightHistoryRepository(FakeLightEventDao()))
+
+        val thrown = runCatching { sync.refresh() }.exceptionOrNull()
+
+        assertTrue(thrown is IllegalStateException)
+        assertEquals(emptyList<HueError>(), observer.failures)
+    }
+
+    @Test
     fun `missing configuration is reported`() = runTest {
         assertTrue(sync(connection = null).refresh())
         assertEquals(1, observer.notConfigured)

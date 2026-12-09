@@ -170,6 +170,13 @@ private fun TimelineCard(statistics: Statistics, range: StatisticsRange, zone: Z
                     from = statistics.from,
                     to = statistics.to,
                     description = stringResource(R.string.statistics_chart_description, light.name) + " " + onTimeText(light),
+                    readout = { time, level ->
+                        stringResource(
+                            R.string.chart_readout,
+                            dateTimeLabel(time, zone),
+                            level?.let { stringResource(R.string.chart_percent, it) } ?: stringResource(R.string.chart_no_value),
+                        )
+                    },
                 )
             }
         }
@@ -191,6 +198,8 @@ private fun UsageCard(statistics: Statistics, range: StatisticsRange, zone: Zone
                 description = stringResource(R.string.statistics_chart_description, stringResource(R.string.statistics_hourly_title)),
                 startLabel = hourLabel(0),
                 endLabel = hourLabel(HOURS_END),
+                labels = hourly.indices.map { hourLabel(it) },
+                valueText = { formatDuration(it) },
             )
         }
     } else {
@@ -200,6 +209,8 @@ private fun UsageCard(statistics: Statistics, range: StatisticsRange, zone: Zone
                 description = stringResource(R.string.statistics_chart_description, stringResource(R.string.statistics_daily_title)),
                 startLabel = statistics.daily.firstOrNull()?.let { dayLabel(it.dayStart, zone) }.orEmpty(),
                 endLabel = statistics.daily.lastOrNull()?.let { dayLabel(it.dayStart, zone) }.orEmpty(),
+                labels = statistics.daily.map { dayLabel(it.dayStart, zone) },
+                valueText = { formatDuration(it) },
             )
         }
     }
@@ -230,6 +241,7 @@ private fun LightCard(light: LightStatistics, zone: ZoneId) {
         BucketBar(
             buckets = light.bucketMillis,
             description = stringResource(R.string.statistics_chart_description, stringResource(R.string.statistics_brightness_title)),
+            readout = { bucket, millis -> stringResource(R.string.chart_readout, bucketLabel(bucket), formatDuration(millis)) },
         )
         BucketLegend { bucketLabel(it) }
         if (light.sessions.isNotEmpty()) {

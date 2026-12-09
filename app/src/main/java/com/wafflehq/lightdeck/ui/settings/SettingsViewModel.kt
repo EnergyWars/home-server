@@ -32,19 +32,8 @@ class SettingsViewModel @Inject constructor(
             initialValue = TopBarCollapseSettings()
         )
 
-    val pollIntervalSeconds: StateFlow<Int> = repository.pollIntervalSeconds
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = SettingsRepository.POLL_INTERVAL_DEFAULT
-        )
-
     fun onThemeModeSelected(mode: ThemeMode) {
         viewModelScope.launch { repository.setThemeMode(mode) }
-    }
-
-    fun onPollIntervalSelected(seconds: Int) {
-        viewModelScope.launch { repository.setPollIntervalSeconds(seconds) }
     }
 
     fun onTopBarCollapsibleChanged(collapsible: Boolean) {

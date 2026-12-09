@@ -53,7 +53,6 @@ import com.wafflehq.lightdeck.domain.widget.HeatingWidgetDisplay
 import com.wafflehq.lightdeck.domain.widget.HeatingWidgetState
 import com.wafflehq.lightdeck.domain.widget.HeatingWidgetStatus
 import dagger.hilt.android.EntryPointAccessors
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.Date
 
@@ -65,8 +64,9 @@ class HeatingWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val entry = heatingEntryPoint(context)
         val store = entry.heatingWidgetStore()
-        val configured = entry.trvSettingsRepository().device.map { it != null }
-        val initiallyConfigured = configured.first()
+        val directory = entry.thermostatDirectory()
+        val configured = directory.selected.map { it != null }
+        val initiallyConfigured = directory.selectedNow() != null
         val initialState = store.current()
         entry.heatingWorkScheduler().schedulePeriodic()
         if (initiallyConfigured && initialState.updatedAt == 0L && initialState.failure == null) {
@@ -294,8 +294,12 @@ class HeatingRefreshAction : ActionCallback {
 class HeatingGlanceWidgets(private val context: Context) : HeatingWidgetHost {
     override suspend fun refresh() {
         HeatingWidget().updateAll(context)
+        HeatingStageWidget().updateAll(context)
     }
 
-    override suspend fun anyPlaced(): Boolean =
-        GlanceAppWidgetManager(context).getGlanceIds(HeatingWidget::class.java).isNotEmpty()
+    override suspend fun anyPlaced(): Boolean {
+        val manager = GlanceAppWidgetManager(context)
+        return manager.getGlanceIds(HeatingWidget::class.java).isNotEmpty() ||
+            manager.getGlanceIds(HeatingStageWidget::class.java).isNotEmpty()
+    }
 }

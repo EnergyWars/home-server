@@ -1,5 +1,6 @@
 package com.wafflehq.lightdeck.ui.settings
 
+import androidx.compose.material3.Text
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +66,11 @@ class BridgeSettingsScreenTest {
     @Test
     fun `configured bridge shows details and asks before disconnecting`() {
         rule.setThemedContent {
-            BridgeSettingsScreen(connected, { calls += "back" }, { calls += "setup" }, { calls += "disconnect" })
+            HueBridgeSettingsScreen(
+                onBack = { calls += "back" },
+                phone = { PhoneBridgeSection(connected, { calls += "setup" }, { calls += "disconnect" }) },
+                server = {},
+            )
         }
 
         rule.onNodeWithText("192.168.1.50").assertIsDisplayed()
@@ -88,7 +93,7 @@ class BridgeSettingsScreenTest {
     @Test
     fun `missing bridge offers to connect and statuses have labels`() {
         var state by mutableStateOf(BridgeSettingsUiState())
-        rule.setThemedContent { BridgeSettingsScreen(state, {}, { calls += "setup" }, {}) }
+        rule.setThemedContent { PhoneBridgeSection(state, { calls += "setup" }, {}) }
 
         rule.onNodeWithText(string(R.string.settings_bridge_none)).assertIsDisplayed()
         rule.onNodeWithText(string(R.string.action_connect_bridge)).performClick()
@@ -103,12 +108,24 @@ class BridgeSettingsScreenTest {
     }
 
     @Test
+    fun `segmented buttons switch between phone and server`() {
+        rule.setThemedContent { HueBridgeSettingsScreen({}, phone = { Text("phone side") }, server = { Text("server side") }) }
+
+        rule.onNodeWithText("phone side").assertIsDisplayed()
+        rule.onNodeWithTag(bridgeOwnerTag(BridgeOwner.SERVER)).performClick()
+        rule.onNodeWithText("server side").assertIsDisplayed()
+        rule.onNodeWithText("phone side").assertDoesNotExist()
+    }
+
+    @Test
     fun `route disconnects through the pairing service`() {
         val settings = BridgeSettingsRepository(FakePreferencesDataStore(), FakeCipher())
         runBlocking { settings.save(SampleConnection) }
         val pairing = FakeBridgePairing()
         val viewModel = BridgeSettingsViewModel(settings, homeRepository(scope, settings.connection, FakeApiFactory()), pairing)
-        rule.setThemedContent { BridgeSettingsRoute(onBack = {}, onOpenSetup = {}, viewModel = viewModel) }
+        rule.setThemedContent {
+            HueBridgeSettingsScreen({}, phone = { PhoneBridgeRoute({}, viewModel) }, server = {})
+        }
 
         rule.waitUntil(5_000) { viewModel.uiState.value.status == BridgeStatus.CONNECTED }
         rule.onAllNodesWithText("Hue Bridge").assertCountEquals(2)
