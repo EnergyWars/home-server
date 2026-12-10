@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tree_root_operator">Bedingungen treffen zu, wenn</string>
+    <string name="logic_all">alle zutreffen (und)</string>
+    <string name="logic_any">mindestens eine zutrifft (oder)</string>
+    <string name="logic_none">keine zutrifft (nicht)</string>
+    <string name="group_operator_all">UND</string>
+    <string name="group_operator_any">ODER</string>
+    <string name="group_operator_none">NICHT</string>
+    <string name="connector_and">UND</string>
+    <string name="connector_or">ODER</string>
+    <string name="tree_open">(</string>
+    <string name="tree_open_not">NICHT (</string>
+    <string name="tree_close">)</string>
+    <string name="formula_and">%1$s UND %2$s</string>
+    <string name="formula_or">%1$s ODER %2$s</string>
+    <string name="formula_group">(%1$s)</string>
+    <string name="formula_not">NICHT (%1$s)</string>
+    <string name="formula_preview">Formel: %1$s</string>
+    <string name="tree_add_condition">Bedingung</string>
+    <string name="tree_add_group">Klammer</string>
+    <string name="tree_add_condition_inside">Bedingung hinzufügen</string>
+    <string name="tree_add_group_inside">Klammer hinzufügen</string>
+    <string name="tree_wrap">In Klammer setzen</string>
+    <string name="tree_unwrap">Klammer auflösen</string>
+    <string name="tree_delete_group">Klammer mit Inhalt löschen</string>
+    <string name="tree_more">Weitere Aktionen</string>
+    <string name="tree_choose_operator">Verknüpfung wählen</string>
+    <string name="tree_drag">Verschieben</string>
+    <string name="tree_drag_hint">Zum Verschieben den Griff gedrückt halten und ziehen, auch in Klammern hinein oder heraus.</string>
+    <string name="desc_condition_group_empty">leere Klammer</string>
+    <string name="issue_empty_group">Klammer enthält keine Bedingungen</string>
+    <string name="issue_group_too_deep">Klammern sind zu tief verschachtelt</string>
+</resources>

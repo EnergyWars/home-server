@@ -1,5 +1,7 @@
 package com.wafflehq.lightdeck.data.api
 
+import com.wafflehq.homeserver.shared.alexa.AlexaConfigDto
+import com.wafflehq.homeserver.shared.alexa.AlexaStateDto
 import com.wafflehq.homeserver.shared.model.BridgeStatusDto
 import com.wafflehq.homeserver.shared.model.DiscoveredBridgeDto
 import com.wafflehq.homeserver.shared.model.EventPageDto
@@ -20,6 +22,7 @@ import com.wafflehq.homeserver.shared.model.ServerStatusDto
 import com.wafflehq.homeserver.shared.model.ValveCandidateDto
 import com.wafflehq.homeserver.shared.model.ValveDto
 import com.wafflehq.homeserver.shared.model.ValveHistoryReportDto
+import com.wafflehq.homeserver.shared.model.VariableDto
 import com.wafflehq.homeserver.shared.routine.RoutineDto
 import com.wafflehq.homeserver.shared.routine.RoutineIssue
 import com.wafflehq.homeserver.shared.routine.RoutineRunDto
@@ -79,6 +82,12 @@ interface HomeServerApi {
     suspend fun deleteHeatingLock(id: String)
 
     suspend fun sensorHistory(from: Long, to: Long, resolution: HistoryResolution): SensorHistoryReportDto
+
+    suspend fun alexa(): AlexaStateDto
+    suspend fun saveAlexa(config: AlexaConfigDto): AlexaStateDto
+
+    suspend fun variables(): List<VariableDto>
+    suspend fun saveVariables(variables: List<VariableDto>): List<VariableDto>
 
     suspend fun routines(): List<RoutineDto>
     suspend fun routine(id: String): RoutineDto

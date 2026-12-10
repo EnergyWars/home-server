@@ -27,6 +27,7 @@ import com.wafflehq.homeserver.shared.routine.TemperatureSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -65,6 +66,8 @@ class ValveService(
     private val log = LoggerFactory.getLogger(ValveService::class.java)
     private val states = ConcurrentHashMap<String, ValveState>()
     private var poller: Job? = null
+    private val unchangedReads = ConcurrentHashMap<String, Int>()
+    private val dueInMs = ConcurrentHashMap<String, Long>()
 
     @Volatile var guard: HeatingGuard = HeatingGuard.Open
 
@@ -82,12 +85,7 @@ class ValveService(
 
     fun start(scope: CoroutineScope) {
         poller?.cancel()
-        poller = scope.launch {
-            while (isActive) {
-                pollAll()
-                delay(settings.serverSettings().valvePollMinutes.coerceAtLeast(1) * MINUTE_MS)
-            }
-        }
+        poller = scope.launch { pollLoop() }
     }
 
     fun stop() {
@@ -95,23 +93,55 @@ class ValveService(
         poller = null
     }
 
+    private suspend fun pollLoop() {
+        var batteryDueMs = 0L
+        var lastStep = 0L
+        while (currentCoroutineContext().isActive) {
+            val idle = ValvePollPlanner.idleMs(settings.serverSettings().valvePollMinutes)
+            val valves = repository.all()
+            val known = valves.map { it.address }.toSet()
+            dueInMs.keys.retainAll(known)
+            dueInMs.replaceAll { _, remaining -> remaining - lastStep }
+            batteryDueMs -= lastStep
+            if (valves.isNotEmpty() && radio.available) {
+                if (batteryDueMs <= 0) {
+                    scanBatteries()
+                    batteryDueMs = idle
+                }
+                valves.filter { (dueInMs[it.address] ?: 0L) <= 0L }.forEach { valve ->
+                    val ok = readQuietly(valve.address)
+                    dueInMs[valve.address] =
+                        if (ok) ValvePollPlanner.nextMs(unchangedReads[valve.address] ?: 0, idle) else idle
+                }
+            }
+            lastStep = ((dueInMs.values.minOrNull() ?: idle).coerceIn(MIN_STEP_MS, MAX_STEP_MS))
+            delay(lastStep)
+        }
+    }
+
     suspend fun pollAll() {
         val valves = repository.all()
         if (valves.isEmpty() || !radio.available) return
+        scanBatteries()
+        valves.forEach { readQuietly(it.address) }
+    }
+
+    private suspend fun scanBatteries() {
         runCatching { updateBatteries(radio.scan(batteryScanMs)) }
             .onFailure {
                 if (it is CancellationException) throw it
                 log.warn("Valve battery scan failed: {}", it.message)
             }
-        valves.forEach { valve ->
-            try {
-                refresh(valve.address)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: ValveException) {
-                log.warn("Valve {} poll failed: {}", valve.address, error.message)
-            }
-        }
+    }
+
+    private suspend fun readQuietly(address: String): Boolean = try {
+        refresh(address)
+        true
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: ValveException) {
+        log.warn("Valve {} poll failed: {}", address, error.message)
+        false
     }
 
     suspend fun list(): List<ValveDto> = repository.all().map { it.toDto() }
@@ -164,6 +194,11 @@ class ValveService(
     suspend fun setStage(address: String, level: Int): ValveDto {
         val stage = requireNotNull(HeatingStage.ofLevel(level)) { "invalid stage" }
         return heating(address, HeatingRequest.Stage(level)) { client.setStage(it, stage) }
+    }
+
+    suspend fun setMinOpening(address: String, percent: Int): ValveDto {
+        if (!ValveLimits.isPositionAllowed(percent)) throw IllegalArgumentException("invalid opening")
+        return heating(address, HeatingRequest.MinOpening(percent)) { client.setMinOpening(it, percent) }
     }
 
     suspend fun startBoost(address: String, durationSeconds: Int): ValveDto {
@@ -238,7 +273,10 @@ class ValveService(
         val locks = guard.lockedBy(valve.address)
         if (locks.isNotEmpty() && request.heats) throw HeatingLockedException(locks)
         if (locks.isNotEmpty()) guard.switchedOff(valve.address)
-        return command(valve.address, action)
+        val result = command(valve.address, action)
+        unchangedReads[valve.address] = 0
+        dueInMs.merge(valve.address, ValvePollPlanner.WAKE_MS, ::minOf)
+        return result
     }
 
     suspend fun readOffset(address: String): ValveDto {
@@ -288,6 +326,8 @@ class ValveService(
         states.compute(address) { _, state ->
             (state ?: ValveState()).copy(status = status, updated = now.toString(), error = null)
         }
+        val moved = previous == null || ValvePollPlanner.activityKey(previous) != ValvePollPlanner.activityKey(status)
+        unchangedReads.compute(address) { _, count -> if (moved) 0 else (count ?: 0) + 1 }
         history.record(address, name, status, now)
         if (previous != status) bus.publish(HomeEvent.ValveStatusChanged(address, name, status, now))
         status.currentCelsius?.takeIf { it != previous?.currentCelsius }?.let { celsius ->
@@ -331,7 +371,8 @@ class ValveService(
         const val DEFAULT_SCAN_MS = 15_000L
         const val BATTERY_SCAN_MS = 4_000L
         const val MAX_NAME_LENGTH = 60
-        private const val MINUTE_MS = 60_000L
+        private const val MIN_STEP_MS = 1_000L
+        private const val MAX_STEP_MS = 30_000L
         private const val NANOS_PER_MS = 1_000_000L
     }
 }

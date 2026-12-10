@@ -18,8 +18,18 @@ object AlexaValidator {
         AlexaActionType.VALVE_MIN_OPENING,
     )
 
-    fun allowedTypes(command: AlexaCommand): Set<AlexaActionType> =
-        if (command == AlexaCommand.BRIGHTNESS) brightnessActions else fixedActions
+    private val colorActions = setOf(AlexaActionType.LIGHT_COLOR, AlexaActionType.GROUP_COLOR)
+    private val colorTemperatureActions = setOf(
+        AlexaActionType.LIGHT_COLOR_TEMPERATURE,
+        AlexaActionType.GROUP_COLOR_TEMPERATURE,
+    )
+
+    fun allowedTypes(command: AlexaCommand): Set<AlexaActionType> = when (command) {
+        AlexaCommand.ON, AlexaCommand.OFF -> fixedActions
+        AlexaCommand.BRIGHTNESS -> brightnessActions
+        AlexaCommand.COLOR -> colorActions
+        AlexaCommand.COLOR_TEMPERATURE -> colorTemperatureActions
+    }
 
     fun validate(config: AlexaConfigDto): List<String> = buildList {
         val bridgeName = config.bridgeName.trim()

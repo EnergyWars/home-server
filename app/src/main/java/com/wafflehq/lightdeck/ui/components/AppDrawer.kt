@@ -1,9 +1,11 @@
 package com.wafflehq.lightdeck.ui.components
 
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.SensorDoor
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
@@ -32,11 +34,13 @@ internal val DrawerPages = listOf(
     DrawerPage(Routes.LIGHTS, Icons.Outlined.Lightbulb, R.string.nav_lights),
     DrawerPage(Routes.HEATING, Icons.Outlined.Thermostat, R.string.heating_title),
     DrawerPage(Routes.HEATING_LOCKS, Icons.Outlined.Lock, R.string.nav_heating_locks),
+    DrawerPage(Routes.ALEXA, Icons.Outlined.RecordVoiceOver, R.string.nav_alexa),
     DrawerPage(Routes.SENSORS, Icons.Outlined.Sensors, R.string.sensors_title),
     DrawerPage(Routes.BLE_SENSORS, Icons.Outlined.SensorDoor, R.string.nav_ble_sensors),
     DrawerPage(Routes.STATISTICS, Icons.Outlined.BarChart, R.string.statistics_title),
     DrawerPage(Routes.HISTORY, Icons.Outlined.Timeline, R.string.nav_history),
     DrawerPage(Routes.ROUTINES, Icons.Outlined.AutoMode, R.string.nav_routines),
+    DrawerPage(Routes.VARIABLES, Icons.Outlined.DataObject, R.string.nav_variables),
     DrawerPage(Routes.EVENTS, Icons.Outlined.History, R.string.nav_events),
     DrawerPage(Routes.SETTINGS, Icons.Outlined.Settings, R.string.label_settings)
 )

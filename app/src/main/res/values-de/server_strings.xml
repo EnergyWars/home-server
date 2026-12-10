@@ -313,7 +313,7 @@
     <string name="options_longitude">Längengrad</string>
     <string name="options_location_invalid">Gib beide Koordinaten im gültigen Bereich ein oder lass beide leer.</string>
     <string name="options_intervals">Intervalle</string>
-    <string name="options_poll">Ventile alle … Minuten abfragen (1–240)</string>
+    <string name="options_poll">Ruhende Ventile alle … Minuten abfragen (1–5)</string>
     <string name="options_retention">Ereignisse … Tage aufbewahren (1–365)</string>
     <string name="options_saved">Gespeichert.</string>
     <string name="error_server_rejected">Der Home-Server hat die Anfrage abgelehnt. Prüfe in den Einstellungen die Server-Verbindung und die Hue Bridge am Server.</string>

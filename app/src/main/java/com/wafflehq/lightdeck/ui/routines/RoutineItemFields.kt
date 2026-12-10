@@ -28,6 +28,7 @@ import com.wafflehq.homeserver.shared.routine.ButtonEvents
 import com.wafflehq.homeserver.shared.routine.ButtonTrigger
 import com.wafflehq.homeserver.shared.routine.Comparison
 import com.wafflehq.homeserver.shared.routine.ConditionDto
+import com.wafflehq.homeserver.shared.routine.ConditionGroup
 import com.wafflehq.homeserver.shared.routine.DayPhase
 import com.wafflehq.homeserver.shared.routine.DayPhaseCondition
 import com.wafflehq.homeserver.shared.routine.DelayAction
@@ -59,7 +60,11 @@ import com.wafflehq.homeserver.shared.routine.ValveThermostatAction
 import com.wafflehq.homeserver.shared.routine.ValveTargetAction
 import com.wafflehq.homeserver.shared.routine.WeekdayCondition
 import com.wafflehq.lightdeck.ui.components.ChoiceField
-import com.wafflehq.lightdeck.ui.components.NumberField
+import com.wafflehq.lightdeck.ui.components.VariableNumberField
+import com.wafflehq.homeserver.shared.model.VariableDto
+import com.wafflehq.homeserver.shared.routine.VariableBound
+import com.wafflehq.homeserver.shared.routine.VariableSlots
+import com.wafflehq.homeserver.shared.routine.Variables
 import com.wafflehq.lightdeck.ui.components.RefChoiceField
 import com.wafflehq.lightdeck.ui.components.SwitchLine
 import com.wafflehq.lightdeck.ui.components.WeekdayPicker
@@ -84,6 +89,7 @@ private const val SECONDS_PER_MINUTE = 60
 
 @Composable
 fun TriggerFields(trigger: TriggerDto, refs: RoutineReferences, onChange: (TriggerDto) -> Unit) {
+    val bind = { slot: String -> binding(trigger, slot, refs) { onChange(Variables.bind(trigger, slot, it, refs.variableValues)) } }
     when (trigger) {
         is TimeTrigger -> {
             TimeField(R.string.field_time, trigger.at, ItemFieldTags.TIME) { onChange(trigger.copy(at = it)) }
@@ -95,25 +101,29 @@ fun TriggerFields(trigger: TriggerDto, refs: RoutineReferences, onChange: (Trigg
                 { UiText.Res(if (it == SunEvent.SUNRISE) R.string.sun_sunrise else R.string.sun_sunset) },
                 { onChange(trigger.copy(event = it)) }, tag = ItemFieldTags.CHOICE,
             )
-            IntField(stringResource(R.string.field_offset_minutes), trigger.offsetMinutes) { onChange(trigger.copy(offsetMinutes = it)) }
+            IntField(stringResource(R.string.field_offset_minutes), trigger.offsetMinutes, bind(VariableSlots.OFFSET_MINUTES)) {
+                onChange(trigger.copy(offsetMinutes = it))
+            }
             WeekdayPicker(trigger.days, { onChange(trigger.copy(days = it)) })
         }
-        is IntervalTrigger -> IntField(stringResource(R.string.field_minutes), trigger.minutes) { onChange(trigger.copy(minutes = it)) }
+        is IntervalTrigger -> IntField(stringResource(R.string.field_minutes), trigger.minutes, bind(VariableSlots.MINUTES)) {
+            onChange(trigger.copy(minutes = it))
+        }
         is MotionTrigger -> RefField(R.string.field_sensor, refs.motionSensors, trigger.sensorId) { onChange(trigger.copy(sensorId = it)) }
         is NoMotionTrigger -> {
             RefField(R.string.field_sensor, refs.motionSensors, trigger.sensorId) { onChange(trigger.copy(sensorId = it)) }
-            IntField(stringResource(R.string.field_minutes), trigger.minutes) { onChange(trigger.copy(minutes = it)) }
+            IntField(stringResource(R.string.field_minutes), trigger.minutes, bind(VariableSlots.MINUTES)) { onChange(trigger.copy(minutes = it)) }
         }
         is LightLevelTrigger -> {
             RefField(R.string.field_sensor, refs.lightLevelSensors, trigger.sensorId) { onChange(trigger.copy(sensorId = it)) }
             ComparisonField(trigger.comparison) { onChange(trigger.copy(comparison = it)) }
-            DecimalField(stringResource(R.string.field_lux), trigger.lux) { onChange(trigger.copy(lux = it)) }
+            DecimalField(stringResource(R.string.field_lux), trigger.lux, bind(VariableSlots.LUX)) { onChange(trigger.copy(lux = it)) }
         }
         is TemperatureTrigger -> {
             SourceField(trigger.source) { onChange(trigger.copy(source = it, sourceId = refs.temperatureSources(it).firstOrNull()?.id.orEmpty())) }
             RefField(R.string.field_source, refs.temperatureSources(trigger.source), trigger.sourceId) { onChange(trigger.copy(sourceId = it)) }
             ComparisonField(trigger.comparison) { onChange(trigger.copy(comparison = it)) }
-            DecimalField(stringResource(R.string.field_celsius), trigger.celsius) { onChange(trigger.copy(celsius = it)) }
+            DecimalField(stringResource(R.string.field_celsius), trigger.celsius, bind(VariableSlots.CELSIUS)) { onChange(trigger.copy(celsius = it)) }
         }
         is ButtonTrigger -> {
             RefField(R.string.field_button, refs.buttons, trigger.buttonId) {
@@ -131,12 +141,12 @@ fun TriggerFields(trigger: TriggerDto, refs: RoutineReferences, onChange: (Trigg
         is ContactTrigger -> {
             RefField(R.string.field_sensor, refs.contactSensors, trigger.sensorId) { onChange(trigger.copy(sensorId = it)) }
             SwitchLine(stringResource(R.string.field_is_open), trigger.open, { onChange(trigger.copy(open = it)) }, tag = ItemFieldTags.SWITCH)
-            IntField(stringResource(R.string.field_open_minutes), trigger.minutes) { onChange(trigger.copy(minutes = it)) }
+            IntField(stringResource(R.string.field_open_minutes), trigger.minutes, bind(VariableSlots.MINUTES)) { onChange(trigger.copy(minutes = it)) }
         }
         is HumidityTrigger -> {
             RefField(R.string.field_sensor, refs.humiditySensors, trigger.sensorId) { onChange(trigger.copy(sensorId = it)) }
             ComparisonField(trigger.comparison) { onChange(trigger.copy(comparison = it)) }
-            IntField(stringResource(R.string.field_humidity), trigger.percent) { onChange(trigger.copy(percent = it)) }
+            IntField(stringResource(R.string.field_humidity), trigger.percent, bind(VariableSlots.PERCENT)) { onChange(trigger.copy(percent = it)) }
         }
         is BrightnessTrigger -> {
             RefField(R.string.field_sensor, refs.brightnessSensors, trigger.sensorId) { onChange(trigger.copy(sensorId = it)) }
@@ -147,7 +157,9 @@ fun TriggerFields(trigger: TriggerDto, refs: RoutineReferences, onChange: (Trigg
 
 @Composable
 fun ConditionFields(condition: ConditionDto, refs: RoutineReferences, onChange: (ConditionDto) -> Unit) {
+    val bind = { slot: String -> binding(condition, slot, refs) { onChange(Variables.bind(condition, slot, it, refs.variableValues)) } }
     when (condition) {
+        is ConditionGroup -> Unit
         is TimeWindowCondition -> {
             TimeField(R.string.field_from, condition.from, ItemFieldTags.TIME) { onChange(condition.copy(from = it)) }
             TimeField(R.string.field_to, condition.to, ItemFieldTags.TIME_TO) { onChange(condition.copy(to = it)) }
@@ -161,7 +173,7 @@ fun ConditionFields(condition: ConditionDto, refs: RoutineReferences, onChange: 
         is LightLevelCondition -> {
             RefField(R.string.field_sensor, refs.lightLevelSensors, condition.sensorId) { onChange(condition.copy(sensorId = it)) }
             ComparisonField(condition.comparison) { onChange(condition.copy(comparison = it)) }
-            DecimalField(stringResource(R.string.field_lux), condition.lux) { onChange(condition.copy(lux = it)) }
+            DecimalField(stringResource(R.string.field_lux), condition.lux, bind(VariableSlots.LUX)) { onChange(condition.copy(lux = it)) }
         }
         is LightStateCondition -> TargetFields(condition.targetType, condition.targetId, condition.on, refs) { type, id, on ->
             onChange(LightStateCondition(type, id, on))
@@ -174,7 +186,7 @@ fun ConditionFields(condition: ConditionDto, refs: RoutineReferences, onChange: 
             SourceField(condition.source) { onChange(condition.copy(source = it, sourceId = refs.temperatureSources(it).firstOrNull()?.id.orEmpty())) }
             RefField(R.string.field_source, refs.temperatureSources(condition.source), condition.sourceId) { onChange(condition.copy(sourceId = it)) }
             ComparisonField(condition.comparison) { onChange(condition.copy(comparison = it)) }
-            DecimalField(stringResource(R.string.field_celsius), condition.celsius) { onChange(condition.copy(celsius = it)) }
+            DecimalField(stringResource(R.string.field_celsius), condition.celsius, bind(VariableSlots.CELSIUS)) { onChange(condition.copy(celsius = it)) }
         }
         is ContactCondition -> {
             RefField(R.string.field_sensor, refs.contactSensors, condition.sensorId) { onChange(condition.copy(sensorId = it)) }
@@ -183,7 +195,7 @@ fun ConditionFields(condition: ConditionDto, refs: RoutineReferences, onChange: 
         is HumidityCondition -> {
             RefField(R.string.field_sensor, refs.humiditySensors, condition.sensorId) { onChange(condition.copy(sensorId = it)) }
             ComparisonField(condition.comparison) { onChange(condition.copy(comparison = it)) }
-            IntField(stringResource(R.string.field_humidity), condition.percent) { onChange(condition.copy(percent = it)) }
+            IntField(stringResource(R.string.field_humidity), condition.percent, bind(VariableSlots.PERCENT)) { onChange(condition.copy(percent = it)) }
         }
         is BrightnessCondition -> {
             RefField(R.string.field_sensor, refs.brightnessSensors, condition.sensorId) { onChange(condition.copy(sensorId = it)) }
@@ -194,33 +206,34 @@ fun ConditionFields(condition: ConditionDto, refs: RoutineReferences, onChange: 
 
 @Composable
 fun ActionFields(action: ActionDto, refs: RoutineReferences, onChange: (ActionDto) -> Unit) {
+    val bind = { slot: String -> binding(action, slot, refs) { onChange(Variables.bind(action, slot, it, refs.variableValues)) } }
     when (action) {
         is LightAction -> {
             TargetTypeField(action.targetType) { onChange(action.copy(targetType = it, targetId = refs.targets(it).firstOrNull()?.id.orEmpty())) }
             RefField(R.string.field_target, refs.targets(action.targetType), action.targetId) { onChange(action.copy(targetId = it)) }
-            CommandFields(action.command) { onChange(action.copy(command = it)) }
+            CommandFields(action.command, bind) { onChange(action.copy(command = it)) }
         }
         is SceneAction -> {
             RefField(R.string.field_scene, refs.scenes, action.sceneId) { onChange(action.copy(sceneId = it)) }
-            NumberField(
-                stringResource(R.string.field_brightness_optional), action.brightness,
-                { onChange(action.copy(brightness = it)) }, tag = ItemFieldTags.BRIGHTNESS,
-            )
+            OptionalField(
+                stringResource(R.string.field_brightness_optional), action.brightness, bind(VariableSlots.BRIGHTNESS),
+                ItemFieldTags.BRIGHTNESS,
+            ) { onChange(action.copy(brightness = it)) }
         }
         is ValveTargetAction -> {
             RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
-            DecimalField(stringResource(R.string.field_celsius), action.celsius) { onChange(action.copy(celsius = it)) }
+            DecimalField(stringResource(R.string.field_celsius), action.celsius, bind(VariableSlots.CELSIUS)) { onChange(action.copy(celsius = it)) }
         }
         is ValveBoostAction -> {
             RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
-            IntField(stringResource(R.string.field_minutes), action.durationSeconds / SECONDS_PER_MINUTE) {
+            IntField(stringResource(R.string.field_minutes), action.durationSeconds / SECONDS_PER_MINUTE, bind(VariableSlots.DURATION_MINUTES)) {
                 onChange(action.copy(durationSeconds = it * SECONDS_PER_MINUTE))
             }
         }
         is ValveBoostStopAction -> RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
         is ValvePositionAction -> {
             RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
-            IntField(stringResource(R.string.field_percent), action.percent) { onChange(action.copy(percent = it)) }
+            IntField(stringResource(R.string.field_percent), action.percent, bind(VariableSlots.PERCENT)) { onChange(action.copy(percent = it)) }
         }
         is ValveStageAction -> {
             RefField(R.string.field_valve, refs.valves, action.address) { onChange(action.copy(address = it)) }
@@ -239,19 +252,20 @@ fun ActionFields(action: ActionDto, refs: RoutineReferences, onChange: (ActionDt
             RefField(R.string.field_sensor, refs.hueMotionSensors, action.sensorId) { onChange(action.copy(sensorId = it)) }
             SwitchLine(stringResource(R.string.field_sensor_enabled), action.enabled, { onChange(action.copy(enabled = it)) }, tag = ItemFieldTags.SWITCH)
         }
-        is DelayAction -> IntField(stringResource(R.string.field_seconds), action.seconds) { onChange(action.copy(seconds = it)) }
+        is DelayAction -> IntField(stringResource(R.string.field_seconds), action.seconds, bind(VariableSlots.SECONDS)) { onChange(action.copy(seconds = it)) }
     }
 }
 
 @Composable
-private fun CommandFields(command: LightCommandDto, onChange: (LightCommandDto) -> Unit) {
+private fun CommandFields(command: LightCommandDto, bind: (String) -> FieldBinding, onChange: (LightCommandDto) -> Unit) {
     SwitchLine(stringResource(R.string.light_power), command.on != false, { onChange(command.copy(on = it)) }, tag = ItemFieldTags.SWITCH)
     if (command.on != false) {
-        NumberField(stringResource(R.string.field_brightness_optional), command.brightness, { onChange(command.copy(brightness = it)) }, tag = ItemFieldTags.BRIGHTNESS)
-        NumberField(
-            stringResource(R.string.field_mirek_optional), command.mirek, { onChange(command.copy(mirek = it?.toInt())) },
-            decimal = false, tag = ItemFieldTags.MIREK,
-        )
+        OptionalField(stringResource(R.string.field_brightness_optional), command.brightness, bind(VariableSlots.BRIGHTNESS), ItemFieldTags.BRIGHTNESS) {
+            onChange(command.copy(brightness = it))
+        }
+        OptionalField(stringResource(R.string.field_mirek_optional), command.mirek, bind(VariableSlots.MIREK), ItemFieldTags.MIREK, decimal = false) {
+            onChange(command.copy(mirek = it?.toInt()))
+        }
         val effects = listOf<String?>(null) + EFFECTS
         ChoiceField(
             stringResource(R.string.light_effect), effects, command.effect,
@@ -336,13 +350,32 @@ private fun RefField(labelRes: Int, options: List<com.wafflehq.lightdeck.domain.
     RefChoiceField(stringResource(labelRes), options, selected, onChange, tag = ItemFieldTags.REF)
 }
 
+internal class FieldBinding(val variables: List<VariableDto>, val variableId: String?, val onVariable: (String?) -> Unit)
+
+private fun binding(item: Any, slot: String, refs: RoutineReferences, onVariable: (String?) -> Unit) =
+    FieldBinding(refs.variables, (item as? VariableBound)?.vars?.get(slot), onVariable)
+
 @Composable
-private fun IntField(label: String, value: Int, onChange: (Int) -> Unit) {
-    NumberField(label, value, { it?.let { number -> onChange(number.toInt()) } }, decimal = false, tag = ItemFieldTags.NUMBER)
+private fun IntField(label: String, value: Int, binding: FieldBinding, onChange: (Int) -> Unit) {
+    OptionalField(label, value, binding, ItemFieldTags.NUMBER, decimal = false) { it?.let { number -> onChange(number.toInt()) } }
 }
 
 @Composable
-private fun DecimalField(label: String, value: Double, onChange: (Double) -> Unit) {
-    NumberField(label, value, { it?.let(onChange) }, tag = ItemFieldTags.NUMBER)
+private fun DecimalField(label: String, value: Double, binding: FieldBinding, onChange: (Double) -> Unit) {
+    OptionalField(label, value, binding, ItemFieldTags.NUMBER) { it?.let(onChange) }
+}
+
+@Composable
+private fun OptionalField(label: String, value: Number?, binding: FieldBinding, tag: String, decimal: Boolean = true, onChange: (Double?) -> Unit) {
+    VariableNumberField(
+        label = label,
+        value = value,
+        onValue = onChange,
+        variables = binding.variables,
+        variableId = binding.variableId,
+        onVariable = binding.onVariable,
+        decimal = decimal,
+        tag = tag,
+    )
 }
 

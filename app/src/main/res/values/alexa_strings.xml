@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_alexa">Alexa</string>
+    <string name="alexa_intro">The server can appear to Alexa as a Hue bridge. Alexa finds every device listed here as a lamp. Only the commands you map below do anything; everything else is ignored.</string>
+    <string name="alexa_enabled">Alexa bridge active</string>
+    <string name="alexa_listening">The bridge is running on port %1$d. Ask Alexa to discover devices.</string>
+    <string name="alexa_not_listening">The bridge is not running on port %1$d. Check the server log; port 80 needs the permission to bind low ports.</string>
+    <string name="alexa_generate">Add all lights, rooms and heaters</string>
+    <string name="alexa_generated">%1$d devices added.</string>
+    <string name="alexa_generated_none">Everything is already mapped.</string>
+    <string name="alexa_add">Add device</string>
+    <string name="alexa_empty">No devices for Alexa yet.\nTap + or add everything at once.</string>
+    <string name="alexa_delete_title">Delete device?</string>
+    <string name="alexa_delete_message">“%1$s” will no longer be visible to Alexa.</string>
+    <string name="alexa_summary">%1$s: %2$s</string>
+    <string name="alexa_device_title_new">New Alexa device</string>
+    <string name="alexa_device_title_edit">Edit Alexa device</string>
+    <string name="alexa_invalid">Please check the device: it needs a unique name of up to 32 characters, at least one action and valid values.</string>
+    <string name="alexa_command_on">Turn on</string>
+    <string name="alexa_command_off">Turn off</string>
+    <string name="alexa_command_brightness">Brightness</string>
+    <string name="alexa_command_on_hint">Runs when Alexa switches the lamp on.</string>
+    <string name="alexa_command_off_hint">Runs when Alexa switches the lamp off.</string>
+    <string name="alexa_command_color">Color</string>
+    <string name="alexa_command_color_temperature">Color temperature</string>
+    <string name="alexa_command_color_hint">Runs when Alexa sets a color. With an action here Alexa offers colors for this lamp.</string>
+    <string name="alexa_command_color_temperature_hint">Runs when Alexa sets a white tone such as warm white. With an action here Alexa offers white tones for this lamp.</string>
+    <string name="alexa_command_brightness_hint">Runs when Alexa sets a brightness. Without an action here Alexa can only switch on and off.</string>
+    <string name="alexa_no_actions">Does nothing</string>
+    <string name="alexa_add_action">Add action</string>
+    <string name="alexa_action_dialog_title">Action</string>
+    <string name="alexa_field_target">Target</string>
+    <string name="alexa_field_temperature">Temperature (°C)</string>
+    <string name="alexa_field_opening">Opening in percent</string>
+    <string name="alexa_use_alexa_value">Use the brightness from Alexa</string>
+    <string name="alexa_no_targets">No targets available for this type.</string>
+    <string name="alexa_type_light_on">Light on</string>
+    <string name="alexa_type_light_off">Light off</string>
+    <string name="alexa_type_light_brightness">Light brightness</string>
+    <string name="alexa_type_group_on">Room or zone on</string>
+    <string name="alexa_type_group_off">Room or zone off</string>
+    <string name="alexa_type_group_brightness">Room or zone brightness</string>
+    <string name="alexa_type_scene">Activate scene</string>
+    <string name="alexa_type_valve_target">Heater temperature</string>
+    <string name="alexa_type_valve_opening">Heater minimum opening</string>
+    <string name="alexa_action_light_on">Turn on light %1$s</string>
+    <string name="alexa_action_light_off">Turn off light %1$s</string>
+    <string name="alexa_action_light_brightness">Brightness of light %1$s = Alexa value</string>
+    <string name="alexa_action_group_on">Turn on %1$s</string>
+    <string name="alexa_action_group_off">Turn off %1$s</string>
+    <string name="alexa_action_group_brightness">Brightness of %1$s = Alexa value</string>
+    <string name="alexa_type_light_color">Light color</string>
+    <string name="alexa_type_group_color">Room or zone color</string>
+    <string name="alexa_type_light_color_temperature">Light color temperature</string>
+    <string name="alexa_type_group_color_temperature">Room or zone color temperature</string>
+    <string name="alexa_action_light_color">Color of light %1$s = Alexa color</string>
+    <string name="alexa_action_group_color">Color of %1$s = Alexa color</string>
+    <string name="alexa_action_light_color_temperature">Color temperature of light %1$s = Alexa value</string>
+    <string name="alexa_action_group_color_temperature">Color temperature of %1$s = Alexa value</string>
+    <string name="alexa_action_scene">Activate scene %1$s</string>
+    <string name="alexa_action_valve_target">%1$s to %2$.1f °C (minimum opening 0 %%)</string>
+    <string name="alexa_action_valve_opening">Minimum opening of %1$s to %2$d %%</string>
+    <string name="alexa_action_valve_opening_alexa">Minimum opening of %1$s = Alexa value</string>
+</resources>

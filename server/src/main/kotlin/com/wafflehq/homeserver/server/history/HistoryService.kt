@@ -55,13 +55,18 @@ data class HistoryQuery(val from: Long, val to: Long, val resolution: HistoryRes
                     ?: throw IllegalArgumentException("unknown resolution")
             } ?: HistoryResolution.HOUR
             val end = to?.let { it.toLongOrNull() ?: throw IllegalArgumentException("invalid to") } ?: now
-            val defaultSpan = if (parsedResolution == HistoryResolution.HOUR) HistoryLimits.DAY_MILLIS else WEEK_MILLIS
+            val defaultSpan = when (parsedResolution) {
+                HistoryResolution.HOUR, HistoryResolution.FIVE_MINUTES -> HistoryLimits.DAY_MILLIS
+                HistoryResolution.MINUTE -> SIX_HOURS_MILLIS
+                HistoryResolution.DAY -> WEEK_MILLIS
+            }
             val start = from?.let { it.toLongOrNull() ?: throw IllegalArgumentException("invalid from") } ?: (end - defaultSpan)
             require(start < end) { "from must be before to" }
             require(end - start <= MAX_SPAN_MILLIS) { "range too long" }
             return HistoryQuery(start, end, parsedResolution)
         }
 
+        private const val SIX_HOURS_MILLIS = 6 * HistoryLimits.HOUR_MILLIS
         private const val WEEK_MILLIS = 7 * HistoryLimits.DAY_MILLIS
         private const val MAX_SPAN_MILLIS = HistoryLimits.RETENTION_DAYS * HistoryLimits.DAY_MILLIS
     }
@@ -79,6 +84,8 @@ class HistoryService(
     private val log = LoggerFactory.getLogger(HistoryService::class.java)
     private val lock = Mutex()
     private var lastRecords: MutableMap<String, LightLevelRecord>? = null
+    private val valveLock = Mutex()
+    private var lastValves: MutableMap<String, ValveSampleRecord>? = null
 
     @Volatile
     private var lightNames: Map<String, String> = emptyMap()
@@ -152,7 +159,16 @@ class HistoryService(
 
     override suspend fun record(address: String, name: String, status: ValveStatusDto, at: Instant) {
         try {
-            valves.append(ValveSampleRecord(address, name, at.toEpochMilli(), status.valvePercent, status.currentCelsius, status.targetCelsius))
+            val record = ValveSampleRecord(address, name, at.toEpochMilli(), status.valvePercent, status.currentCelsius, status.targetCelsius)
+            val write = valveLock.withLock {
+                val known = lastValves ?: valves.latestPerValve(Long.MAX_VALUE).associateByTo(HashMap()) { it.address }.also { lastValves = it }
+                val previous = known[address]
+                val due = previous == null || previous.position != record.position || previous.targetCelsius != record.targetCelsius ||
+                    record.timestamp - previous.timestamp >= TEMPERATURE_LOG_MS
+                if (due) known[address] = record
+                due
+            }
+            if (write) valves.append(record)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -224,6 +240,7 @@ class HistoryService(
         private const val HEARTBEAT_INTERVAL_MS = 5 * 60_000L
         private const val ALIVE_KEY = "history.aliveAt"
         const val UNKNOWN_LEVEL = -1
+        private const val TEMPERATURE_LOG_MS = 5 * 60_000L - 30_000L
         private const val MIN_HOLD_MINUTES = 30L
         private const val MINUTE_MS = 60_000L
         private const val MAX_LEVEL = 100

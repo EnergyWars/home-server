@@ -55,6 +55,9 @@ import com.wafflehq.homeserver.shared.routine.ValveTargetAction
 import com.wafflehq.homeserver.shared.routine.Weekday
 import com.wafflehq.homeserver.shared.routine.WeekdayCondition
 import com.wafflehq.lightdeck.testutil.ServerTestData
+import com.wafflehq.homeserver.shared.model.VariableDto
+import com.wafflehq.homeserver.shared.routine.VariableSlots
+import com.wafflehq.lightdeck.ui.components.VariableFieldTags
 import com.wafflehq.lightdeck.testutil.choose
 import com.wafflehq.lightdeck.testutil.setThemedContent
 import com.wafflehq.lightdeck.testutil.string
@@ -98,7 +101,7 @@ class RoutineEditorScreenTest {
     private val routine = RoutineDto(id = "r1", name = "All", triggers = triggers, conditions = conditions, actions = actions)
 
     private val savedTriggers = mutableListOf<Pair<Int?, TriggerDto>>()
-    private val savedConditions = mutableListOf<Pair<Int?, ConditionDto>>()
+    private val savedConditions = mutableListOf<Pair<Int, List<ConditionDto>>>()
     private val savedActions = mutableListOf<Pair<Int?, ActionDto>>()
     private val calls = mutableListOf<String>()
 
@@ -124,7 +127,7 @@ class RoutineEditorScreenTest {
             editRoutine { it.copy(cooldownSeconds = seconds) }
         },
         onTrigger = { i, t -> savedTriggers += i to t },
-        onCondition = { i, c -> savedConditions += i to c },
+        onConditions = { b, c -> savedConditions += b to c },
         onAction = { i, a -> savedActions += i to a },
         onRemove = { s, i -> calls += "remove $s $i" },
         onMove = { i, o -> calls += "move $i $o" },
@@ -144,11 +147,17 @@ class RoutineEditorScreenTest {
         rule.setThemedContent { RoutineEditorContent(isNew, editorState, references, aiConfigured, ai, error, false, editorActions) }
     }
 
-    private fun roundTrip(section: Section, index: Int) {
-        rule.onNodeWithTag(EditorTags.item(section, index)).tap()
+    private fun roundTrip(section: Section, index: Int) = roundTrip(EditorTags.item(section, index))
+
+    private fun roundTrip(tag: String) {
+        rule.onNodeWithTag(tag).tap()
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
         rule.waitForIdle()
     }
+
+    private fun condition(index: Int, branch: Int = 0) = ConditionTreeTags.row(EditorTags.conditionScope(branch), listOf(index))
+
+    private fun conditionsWith(index: Int, condition: ConditionDto) = conditions.mapIndexed { i, c -> if (i == index) condition else c }
 
     @Test
     fun `variants have their own items and can be added and removed`() {
@@ -159,7 +168,7 @@ class RoutineEditorScreenTest {
             onAddBranch = { seen += "add" },
             onRemoveBranch = { seen += "removeBranch $it" },
             onBranchTrigger = { b, i, _ -> seen += "trigger $b $i" },
-            onBranchCondition = { b, i, _ -> seen += "condition $b $i" },
+            onConditions = { b, c -> seen += "conditions $b ${c.size}" },
             onBranchRemove = { b, s, i -> seen += "remove $b $s $i" },
         )
         rule.setThemedContent { RoutineEditorContent(false, editorState, refs, false, AiState(), null, false, branchActions) }
@@ -167,18 +176,75 @@ class RoutineEditorScreenTest {
         rule.onNodeWithTag(EditorTags.item(Section.TRIGGER, 0, 1)).tap()
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag(EditorTags.item(Section.CONDITION, 0, 1)).tap()
+        rule.onNodeWithTag(condition(0, branch = 1)).tap()
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
         rule.waitForIdle()
         rule.onNodeWithTag(EditorTags.remove(Section.TRIGGER, 0, 1)).tap()
-        rule.onNodeWithTag(EditorTags.remove(Section.CONDITION, 0, 1)).tap()
+        rule.onNodeWithTag(ConditionTreeTags.menu(EditorTags.conditionScope(1), listOf(0))).tap()
+        rule.onNodeWithTag(ConditionTreeTags.MENU_DELETE).tap()
         rule.onNodeWithTag(EditorTags.ADD_BRANCH).tap()
         rule.onNodeWithTag(EditorTags.removeBranch(1)).tap()
 
         assertEquals(
-            listOf("trigger 1 0", "condition 1 0", "remove 1 TRIGGER 0", "remove 1 CONDITION 0", "add", "removeBranch 1"),
+            listOf("trigger 1 0", "conditions 1 1", "remove 1 TRIGGER 0", "conditions 1 0", "add", "removeBranch 1"),
             seen,
         )
+    }
+
+    @Test
+    fun `number fields and the cooldown can use variables`() {
+        val variable = VariableDto("v1", "temp", 22.0)
+        val bound = mutableListOf<Pair<String, String?>>()
+        val withVariables = RoutineReferences(ServerTestData.snapshot, listOf(ServerTestData.valve), variables = listOf(variable))
+        editorState = EditorState(routine, loaded = true)
+        rule.setThemedContent {
+            RoutineEditorContent(
+                false, editorState, withVariables, false, AiState(), null, false,
+                editorActions.copy(onVariable = { slot, id -> bound += slot to id }),
+            )
+        }
+
+        rule.onNodeWithTag(VariableFieldTags.picker(EditorTags.COOLDOWN)).tap()
+        rule.onNodeWithTag(VariableFieldTags.option(variable.id)).tap()
+        useVariable(EditorTags.item(Section.TRIGGER, 6), ItemFieldTags.NUMBER, variable.id)
+        useVariable(condition(6), ItemFieldTags.NUMBER, variable.id)
+        useVariable(EditorTags.item(Section.ACTION, 0), ItemFieldTags.MIREK, variable.id)
+
+        val celsius = mapOf(VariableSlots.CELSIUS to variable.id)
+        assertEquals(listOf<Pair<String, String?>>(VariableSlots.COOLDOWN_SECONDS to variable.id), bound)
+        assertEquals(TemperatureTrigger(TemperatureSource.HUE_SENSOR, "temp-1", Comparison.BELOW, 22.0, celsius), savedTriggers.single().second)
+        assertEquals(TemperatureCondition(TemperatureSource.VALVE, address, Comparison.BELOW, 22.0, celsius), savedConditions.single().second[6])
+        assertEquals(
+            LightAction(TargetType.GROUP, "room-1", LightCommandDto(on = true, brightness = 80.0, mirek = 22), mapOf(VariableSlots.MIREK to variable.id)),
+            savedActions.single().second,
+        )
+    }
+
+    @Test
+    fun `a bound field shows the variable and can return to a fixed number`() {
+        val variable = VariableDto("v1", "temp", 22.0)
+        val boundAction = ValveTargetAction(address, 22.0, mapOf(VariableSlots.CELSIUS to variable.id))
+        val withVariables = RoutineReferences(ServerTestData.snapshot, listOf(ServerTestData.valve), variables = listOf(variable))
+        show(EditorState(routine.copy(actions = listOf(boundAction)), loaded = true), references = withVariables)
+
+        rule.onNodeWithText(string(R.string.desc_with_variables, "", "temp").trim(), substring = true).assertExists()
+        rule.onNodeWithTag(EditorTags.item(Section.ACTION, 0)).tap()
+        rule.onNodeWithTag(ItemFieldTags.NUMBER).assertTextContains(string(R.string.variable_bound, "temp", "22"))
+        rule.onNodeWithTag(VariableFieldTags.picker(ItemFieldTags.NUMBER)).tap()
+        rule.onNodeWithTag(VariableFieldTags.FIXED).tap()
+        rule.onNodeWithTag(ItemFieldTags.NUMBER).performTextReplacement("19")
+        rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
+        rule.waitForIdle()
+
+        assertEquals(ValveTargetAction(address, 19.0), savedActions.single().second)
+    }
+
+    private fun useVariable(item: String, field: String, id: String) {
+        rule.onNodeWithTag(item).tap()
+        rule.onNodeWithTag(VariableFieldTags.picker(field)).tap()
+        rule.onNodeWithTag(VariableFieldTags.option(id)).tap()
+        rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
+        rule.waitForIdle()
     }
 
     @Test
@@ -186,11 +252,11 @@ class RoutineEditorScreenTest {
         show()
 
         triggers.indices.forEach { roundTrip(Section.TRIGGER, it) }
-        conditions.indices.forEach { roundTrip(Section.CONDITION, it) }
+        conditions.indices.forEach { roundTrip(condition(it)) }
         actions.indices.forEach { roundTrip(Section.ACTION, it) }
 
         assertEquals(triggers.mapIndexed { i, t -> i to t }, savedTriggers)
-        assertEquals(conditions.mapIndexed { i, c -> i to c }, savedConditions)
+        assertEquals(conditions.map { 0 to conditions }, savedConditions)
         assertEquals(actions.mapIndexed { i, a -> i to a }, savedActions)
     }
 
@@ -232,13 +298,13 @@ class RoutineEditorScreenTest {
         rule.choose(EditorTags.ITEM_TYPE, string(R.string.trigger_interval))
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
 
-        rule.onNodeWithTag(EditorTags.add(Section.CONDITION)).tap()
+        rule.onNodeWithTag(ConditionTreeTags.add(EditorTags.conditionScope(0))).tap()
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
         rule.onNodeWithTag(EditorTags.add(Section.ACTION)).tap()
         rule.onNodeWithTag(EditorTags.ITEM_CANCEL).performClick()
 
         assertEquals(listOf<Pair<Int?, TriggerDto>>(null to IntervalTrigger(30)), savedTriggers)
-        assertEquals(listOf<Pair<Int?, ConditionDto>>(null to TimeWindowCondition("07:00", "22:00")), savedConditions)
+        assertEquals(listOf(0 to listOf<ConditionDto>(TimeWindowCondition("07:00", "22:00"))), savedConditions)
         assertTrue(savedActions.isEmpty())
     }
 
@@ -304,34 +370,34 @@ class RoutineEditorScreenTest {
     fun `condition fields edit values`() {
         show()
 
-        rule.onNodeWithTag(EditorTags.item(Section.CONDITION, 0)).tap()
+        rule.onNodeWithTag(condition(0)).tap()
         typeTime(ItemFieldTags.TIME_TO, "2300")
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
 
-        rule.onNodeWithTag(EditorTags.item(Section.CONDITION, 2)).tap()
+        rule.onNodeWithTag(condition(2)).tap()
         rule.choose(ItemFieldTags.CHOICE, string(R.string.day_phase_daylight))
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
 
-        rule.onNodeWithTag(EditorTags.item(Section.CONDITION, 3)).tap()
+        rule.onNodeWithTag(condition(3)).tap()
         rule.onNodeWithTag(ItemFieldTags.NUMBER).performTextReplacement("50")
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
 
-        rule.onNodeWithTag(EditorTags.item(Section.CONDITION, 5)).tap()
+        rule.onNodeWithTag(condition(5)).tap()
         rule.onNodeWithTag(ItemFieldTags.SWITCH).tap()
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
 
-        rule.onNodeWithTag(EditorTags.item(Section.CONDITION, 6)).tap()
+        rule.onNodeWithTag(condition(6)).tap()
         rule.choose(ItemFieldTags.SOURCE, string(R.string.source_hue_sensor))
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
         rule.waitForIdle()
 
         assertEquals(
-            listOf<Pair<Int?, ConditionDto>>(
-                0 to TimeWindowCondition("07:00", "23:00"),
-                2 to DayPhaseCondition(DayPhase.DAYLIGHT),
-                3 to LightLevelCondition("level-1", Comparison.BELOW, 50.0),
-                5 to MotionStateCondition("motion-1", false),
-                6 to TemperatureCondition(TemperatureSource.HUE_SENSOR, "temp-1", Comparison.BELOW, 19.0),
+            listOf(
+                0 to conditionsWith(0, TimeWindowCondition("07:00", "23:00")),
+                0 to conditionsWith(2, DayPhaseCondition(DayPhase.DAYLIGHT)),
+                0 to conditionsWith(3, LightLevelCondition("level-1", Comparison.BELOW, 50.0)),
+                0 to conditionsWith(5, MotionStateCondition("motion-1", false)),
+                0 to conditionsWith(6, TemperatureCondition(TemperatureSource.HUE_SENSOR, "temp-1", Comparison.BELOW, 19.0)),
             ),
             savedConditions,
         )

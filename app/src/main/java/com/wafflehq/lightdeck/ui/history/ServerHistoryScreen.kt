@@ -257,7 +257,7 @@ fun rangeLabel(range: StatisticsRange): Int = when (range) {
 
 fun bucketLabel(start: Long?, resolution: HistoryResolution, zone: ZoneId): String {
     if (start == null) return ""
-    val formatter = if (resolution == HistoryResolution.HOUR) {
+    val formatter = if (resolution != HistoryResolution.DAY) {
         DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
     } else {
         DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)

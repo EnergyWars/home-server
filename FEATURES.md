@@ -6,7 +6,8 @@ Raspberry-Pi-Server für Philips Hue, Shelly BLU TRV, SwitchBot-Türsensor und S
 
 ### Betrieb
 - Läuft dauerhaft als systemd-Dienst `home-server.service` mit dem Systembenutzer `homeserver` (Gruppe `bluetooth`). Installation über `deploy/install.sh`. Update per `make deploy` (Build, SSH-Kopie, Installation, Health-Check); `install.sh` installiert Java 21 und aktiviert Bluetooth (rfkill) bei Bedarf.
-- Konfiguration per Umgebung (`/etc/home-server/home-server.env`): Host, Port, Datenverzeichnis, API-Token, Bluetooth an/aus, Adapter, GATT-Blockgröße.
+- Konfiguration per Umgebung (`/etc/home-server/home-server.env`): Host, Port, Datenverzeichnis, API-Token, Bluetooth an/aus, Adapter, GATT-Blockgröße, Port der Alexa-Bridge (`HOME_SERVER_ALEXA_PORT`, Standard 80, 0 = aus).
+- Beim Start loggt der Server die erreichbaren Netzwerk-URLs (LAN-IPs) und lauscht standardmäßig auf allen Schnittstellen.
 - Das API-Token wird beim ersten Start erzeugt (`<Datenverzeichnis>/api-token`), wenn keins vorgegeben ist. Ein eigenes Token braucht mindestens 24 Zeichen.
 - SQLite-Datenbank mit versionierten Migrationen für Einstellungen, Routinen, Ventile, Funksensoren, Heizsperren, Ereignisse und Verlauf (Licht, Ventilöffnung, Sensoren).
 - Server-Einstellungen: Standort (Breite und Länge, für Sonnenauf- und -untergang), Abfrageintervall, Aufbewahrungsdauer der Ereignisse.
@@ -50,11 +51,22 @@ Raspberry-Pi-Server für Philips Hue, Shelly BLU TRV, SwitchBot-Türsensor und S
 
 ### Heizsperren
 - Frei konfigurierbare Regeln, die das Heizen verhindern, solange ihre Bedingungen zutreffen (z. B. Fenster offen).
-- Je Sperre: Name, aktiv, eine oder mehrere Bedingungen (dieselben wie bei Routinen; wahlweise „eine genügt“ oder „alle“), alle oder ausgewählte Thermostate, Verzögerung beim Sperren und beim Freigeben (je bis 1 Stunde), Verhalten (Frostschutz 4 °C oder Ventil ganz schließen), vorherige Einstellung danach wiederherstellen, Drehknopf sperren (eine schon vorher aktive Kindersicherung bleibt danach an), auch sperren, wenn der Sensor nichts sendet oder veraltet ist.
+- Je Sperre: Name, aktiv, eine oder mehrere Bedingungen (dieselben wie bei Routinen, mit Klammern; oberste Ebene wahlweise „mindestens eine“ oder „alle“), alle oder ausgewählte Thermostate, Verzögerung beim Sperren und beim Freigeben (je bis 1 Stunde), Verhalten (Frostschutz 4 °C oder Ventil ganz schließen), vorherige Einstellung danach wiederherstellen, Drehknopf sperren (eine schon vorher aktive Kindersicherung bleibt danach an), auch sperren, wenn der Sensor nichts sendet oder veraltet ist.
 - Während der Sperre werden alle heizenden Befehle abgelehnt (API `409 heating_locked`): Solltemperatur über 4 °C, Heizstufe über 0, feste Öffnung über 0 %, Boost, Rückkehr zur Regelung, Kalibrierung – egal ob von App, Widget, Routine oder API. Absenken bleibt erlaubt.
 - Beim Sperren schaltet der Server die betroffenen Ventile aus. Gesperrte Ventile prüft er mindestens alle 5 Minuten; am Drehknopf vorgenommene Änderungen werden dabei zurückgesetzt.
 - Wer während der Sperre selbst „aus“ wählt, bekommt danach nichts wiederhergestellt.
 - Aktive Sperren überstehen einen Neustart; in den ersten 3 Minuten danach gibt der Server keine Sperre frei, damit Sensoren und Ventile erst wieder Werte liefern können. Fehler in der Auswertung werden protokolliert, die Auswertung läuft weiter.
+
+### Alexa-Bridge (Hue-Emulation)
+- Der Server gibt sich im LAN als Philips-Hue-Bridge (v1-API) aus. Alexa (Echo mit Hue-Unterstützung) findet ihn per Gerätesuche über SSDP/UPnP (UDP 1900) und liest `/description.xml` sowie `/api/...` auf Port 80 (`HOME_SERVER_ALEXA_PORT`). Der Dienst darf dafür niedrige Ports belegen (`AmbientCapabilities=CAP_NET_BIND_SERVICE`). Läuft die Bridge nicht (z. B. Port belegt), startet der restliche Server trotzdem.
+- Die Bridge ist standardmäßig aus und wird in der App eingeschaltet; solange sie aus ist, antwortet sie weder auf Suchanfragen noch auf HTTP. Bridge-Kennung (zufällige MAC mit dem Hue-Präfix `00:17:88`, ohne das Echo die Bridge ignoriert; ältere Kennungen ohne Präfix werden einmalig ersetzt) und Geräte-IDs bleiben dauerhaft gleich; gelöschte IDs werden nie wiederverwendet. Jede HTTP-Anfrage an die Bridge (bei Schaltbefehlen mit Inhalt), jede ausgeführte Aktion und jede beantwortete SSDP-Suche wird geloggt.
+- Alexa sieht nur „virtuelle Lampen“, die explizit konfiguriert sind (bis zu 50, Name bis 32 Zeichen, eindeutig). Pro Lampe werden die fünf Alexa-Befehle Einschalten, Ausschalten, Helligkeit, Farbe und Farbtemperatur mit je bis zu 8 Aktionen belegt. Nicht belegte Befehle bewirken nichts. Der Lampentyp für Alexa folgt aus den belegten Befehlen: Farbe und Farbtemperatur = Farblampe mit Weißtönen (`Extended color light`), nur Farbe = Farblampe, nur Farbtemperatur = Weißtonlampe, nur Helligkeit = dimmbare Lampe, sonst schaltbare Steckdose. Parameter eines nicht belegten Befehls und alle übrigen Parameter (z. B. Effekte) werden mit einem Hue-Fehler abgelehnt.
+- Aktionen: Lampe an/aus/Helligkeit/Farbe/Farbtemperatur, Raum oder Zone an/aus/Helligkeit/Farbe/Farbtemperatur, Szene aktivieren, Heizung auf feste Temperatur (4–30 °C), Heizung: minimale Ventilöffnung (fester Wert oder Helligkeit von Alexa). „Helligkeit von Alexa“ (1–254) wird in 0–100 % umgerechnet. Farben kommen von Alexa als `xy` oder als Farbton/Sättigung (`hue`/`sat`, fehlender Teil aus der aktuellen Farbe) und gehen als `xy` an Lampe oder Raum; Farbtemperaturen (`ct`) werden auf 153–500 Mirek und bei Lampen auf deren eigenen Bereich begrenzt.
+- Heizung als Lampe (Standardzuordnung): An = Solltemperatur 23 °C, Aus = 4 °C, Helligkeit = minimale Ventilöffnung in Prozent. Das Setzen der Solltemperatur stellt die minimale Öffnung immer auf 0; An und Aus setzen sie also stets auf 0. Heizsperren gelten auch hier (Befehle während einer Sperre werden abgelehnt und protokolliert).
+- Alexa sendet beim Dimmen meist zusätzlich „an“: Ist die Lampe laut echtem Zustand (nicht dem für Alexa gemeldeten) schon an, wird die An-Aktion dann übersprungen (die Solltemperatur bleibt); ist sie aus, läuft zuerst „an“, dann die Helligkeit. Dasselbe gilt für „an“ zusammen mit Farbe oder Farbtemperatur. „Aus“ zusammen mit Helligkeit, Farbe oder Farbtemperatur führt nur die Aus-Aktion aus.
+- Zustand für Alexa: Lampe/Raum aus dem Hue-Zustand, Heizung „an“, wenn sie heizt (Solltemperatur über 4 °C oder Mindestöffnung über 0 %), Helligkeit = Mindestöffnung. Befehle werden sofort bestätigt und danach nacheinander im Hintergrund ausgeführt (BLE dauert Sekunden); Fehler einzelner Aktionen werden protokolliert, die übrigen laufen weiter. Damit Alexa den Befehl nicht als „Gerät reagiert nicht“ wertet, meldet die Bridge nach einem Befehl 30 Sekunden lang den angeforderten Zustand (an/aus, Helligkeit, Farbe genau in der von Alexa gesendeten Form, Farbtemperatur) und danach wieder den echten; schlägt eine Aktion fehl, gilt sofort wieder der echte Zustand.
+- Die Hue-Kennungen (Hersteller „Royal Philips Electronics“, Modelle `BSB002`, `LCT015`, `LLC020`, `LTW001`, `LWB010`, `LOM001`) sind nötig, damit Alexa die Bridge akzeptiert; es gibt keine Anmeldung (jeder Benutzername wird akzeptiert), die Bridge ist nur für das Heimnetz gedacht.
+- Konfiguration über `GET/PUT /api/v1/alexa` (Zustand mit `listening`, `port`, `bridgeId`; PUT validiert und vergibt IDs).
 
 ### Routinen
 - Pro Routine: Name, aktiv/inaktiv, Cooldown, Auslöser (ODER-verknüpft), Bedingungen (UND-verknüpft) und Aktionen (nacheinander).
@@ -68,6 +80,7 @@ Raspberry-Pi-Server für Philips Hue, Shelly BLU TRV, SwitchBot-Türsensor und S
   - Tür/Fenster geöffnet oder geschlossen (sofort oder seit X Minuten), Luftfeuchtigkeit über/unter einem Wert, Sensorhelligkeit dunkel/dämmrig/hell.
 - Funksensoren zählen außerdem als Bewegungsmelder, Taster (nur kurzer Druck) und Temperaturquelle.
 - **Bedingungen:** Zeitfenster, Wochentage, Tageslicht/Dunkelheit, Helligkeit, Licht- oder Gruppenzustand, Bewegungszustand, Temperatur, Tür-/Fensterzustand, Luftfeuchtigkeit, Sensorhelligkeit.
+- **Boolesche Logik mit Klammern:** Bedingungen bilden einen Ausdruck mit UND, ODER, NICHT und Klammern, z. B. „((7–12 Uhr UND Temperatur < 24 °C) ODER Temperatur < 10 °C ODER 23–01 Uhr) UND Fenster zu“. Die oberste Ebene verknüpft wahlweise mit UND, ODER oder NICHT; jede Klammer hat eine eigene Verknüpfung: alle (UND), mindestens eine (ODER) oder keine (NICHT (… ODER …)). Klammern lassen sich bis zu 4 Ebenen tief verschachteln, insgesamt höchstens 64 Einträge je oberster Bedingung; leere Klammern sind ungültig. Zeitfenster dürfen über Mitternacht gehen (23–01 Uhr). Unbekannte Sensorwerte zählen dreiwertig: Sie entscheiden nur, wenn kein anderer Wert das Ergebnis schon festlegt (dann „unbekannt“, Routine startet nicht). Klammern gelten auch für Heizsperren, auch bei der Offline-Prüfung am Handy.
 - **Aktionen:**
   - Licht oder Gruppe schalten (alle Lichtbefehle), Szene abrufen;
   - Ventil-Solltemperatur, Boost starten oder stoppen, feste Ventilöffnung, Heizstufe 0–5, Rückkehr zur Temperaturregelung, Kindersicherung an/aus (auch im Routinen-Editor der App);
@@ -77,6 +90,12 @@ Raspberry-Pi-Server für Philips Hue, Shelly BLU TRV, SwitchBot-Türsensor und S
 - Die Validierung prüft z. B. leeren Namen, fehlende Auslöser oder Aktionen, unbekannte Geräte und ungültige Werte. Sie ist auch einzeln über die API aufrufbar.
 - Routinen lassen sich manuell ausführen. Jeder Lauf und jeder Fehler wird als Ereignis protokolliert und ins Server-Log geschrieben.
 
+### Variablen
+- Benannte Zahlen (z. B. „temp“ = 24), gespeichert auf dem Server: Name (bis 40 Zeichen, eindeutig ohne Groß-/Kleinschreibung), Wert (bis ±1 000 000), höchstens 100 Variablen.
+- Jedes Zahlenfeld einer Routine oder Heizsperre lässt sich an eine Variable binden: Sonnen-Versatz, Intervall, Minuten (keine Bewegung, Fenster offen), Lux, Temperatur, Luftfeuchtigkeit, Helligkeit und Farbtemperatur im Lichtbefehl, Szenen-Helligkeit, Solltemperatur, Boost-Dauer (in Minuten), Ventilöffnung, Verzögerung, Cooldown sowie Sperr- und Freigabe-Verzögerung einer Heizsperre. Ganzzahlige Felder runden den Wert.
+- Der Server übernimmt den aktuellen Wert beim Speichern in die Routine bzw. Sperre und bei jeder Änderung einer Variablen in alle Stellen, die sie verwenden; Auswertung, Offline-Prüfung am Handy und ältere App-Versionen sehen so immer die gültige Zahl.
+- Eine Änderung wird abgelehnt, wenn der neue Wert eine Routine oder Sperre ungültig macht (z. B. 45 °C als Solltemperatur). Eine gelöschte Variable löst sich auf: die Felder behalten ihren letzten Wert. Routinen oder Sperren mit unbekannter Variable lassen sich nicht speichern.
+
 ### Ereignisse
 - Protokoll aller Ereignisse aus Hue, Ventil, Funksensoren, Routinen, Heizsperren und Server. Abfrage seitenweise mit Quellenfilter.
 - Live-Stream per Server-Sent Events.
@@ -84,14 +103,16 @@ Raspberry-Pi-Server für Philips Hue, Shelly BLU TRV, SwitchBot-Türsensor und S
 
 ### Verlauf (Licht und Ventilöffnung)
 - **Licht:** Der Server zeichnet jede Änderung des Lichtzustands (aus oder Helligkeit 1–100 %) pro Lampe dauerhaft auf, sobald die Bridge sie meldet (Event-Stream und regelmäßiger Komplettabgleich). Nicht erreichbare Lampen zählen als aus, von der Bridge entfernte Lampen werden als aus vermerkt. Gespeichert werden nur Änderungen.
-- **Ventile:** Jeder gelesene Ventilstatus (regelmäßige Abfrage und jeder Befehl) wird mit Ventilöffnung, Ist- und Solltemperatur protokolliert.
+- **Ventile:** Jeder gelesene Ventilstatus (Abfrage und Befehl) wird mit Ventilöffnung, Ist- und Solltemperatur protokolliert, aber nur bei Änderung von Öffnung oder Solltemperatur und sonst mindestens alle 5 Minuten (Temperaturprotokoll). So lässt sich auf die Minute sehen, wann das Ventil auf wie viel Prozent gestellt wurde.
+- **Akkusparende Abfrage der Ventile:** Ändert sich Öffnung, Solltemperatur, Betriebsart oder Heizstufe, liest der Server das Ventil im Minutentakt und wird bei Ruhe schrittweise langsamer (1, 1, 2, 3 Minuten, danach das eingestellte Ruheintervall, höchstens 5 Minuten, Standard 5). Nach einem Heizbefehl wird das Ventil nach etwa 30 Sekunden erneut gelesen. Fehlgeschlagene Abfragen wiederholt der Server erst im Ruheintervall.
+- **Temperaturprotokoll:** Ventil- und Klimasensor-Temperaturen werden mindestens alle 5 Minuten gespeichert (bei Sensoren, solange sie senden).
 - Auswertung serverseitig (`GET /history/lights`, `GET /history/valves` mit `from`, `to` in Epoch-Millisekunden und `resolution` `hour`/`day`, Standard: letzte 24 Std. stündlich): je Lampe Leuchtdauer, Anzahl Einschaltvorgänge und Leuchtdauer pro Stunde bzw. Tag; je Ventil zeitgewichtete mittlere und maximale Öffnung, Anzahl Messwerte und mittlere Öffnung pro Stunde bzw. Tag. Ein Ventilwert gilt bis zum nächsten Messwert, höchstens aber zwei Abfrageintervalle (mind. 30 Minuten); danach gilt die Zeit als Lücke. Der Server schreibt alle 5 Minuten ein Lebenszeichen; nach einem Neustart zählt die Zeit seit dem letzten Lebenszeichen weder als Leuchtdauer noch als neuer Einschaltvorgang. Eine offene Tür zählt ohne neue Meldung höchstens 60 Minuten. Stunden und Tage richten sich nach der Zeitzone des Servers.
 - Zeitraum höchstens 400 Tage und höchstens 1000 Balken; Aufbewahrung 400 Tage (der letzte Lichtzustand je Lampe bleibt immer erhalten).
 
 ### REST-API
 - Versioniert unter `/api/v1`, Bearer-Token-Authentifizierung. Nur `/health` ist öffentlich.
 - Einheitliches Fehlerformat (`code`, `message`, `details`).
-- Endpunkte für Status, Einstellungen, Bridge, Hue-Ressourcen, Ventile, Funksensoren, Heizsperren, Routinen, Ereignisse und Verlauf (Liste im `README.md`).
+- Endpunkte für Status, Einstellungen, Bridge, Hue-Ressourcen, Ventile, Funksensoren, Heizsperren, Alexa-Bridge, Variablen, Routinen, Ereignisse und Verlauf (Liste im `README.md`).
 
 ## Android-App „HomeDeck“
 
@@ -211,7 +232,13 @@ Die App ersetzt Lightdeck/HomeDeck und wird als Update darüber installiert (App
 
 ### Heizsperren
 
-- Eigene Seite im Seitenmenü (braucht den Server): Liste mit Beschreibung und Kennzeichen „aktiv“, ein-/ausschalten, anlegen, bearbeiten, löschen. Der Editor bietet alle Einstellungen der Sperre; eine neue Sperre ist mit dem ersten Türsensor „offen“ vorbelegt.
+- Eigene Seite im Seitenmenü (braucht den Server): Liste mit Beschreibung und Kennzeichen „aktiv“, ein-/ausschalten, anlegen, bearbeiten, löschen. Der Editor bietet alle Einstellungen der Sperre; eine neue Sperre ist mit dem ersten Türsensor „offen“ vorbelegt. Verzögerungen und Zahlen in Bedingungen lassen sich wie bei Routinen an Variablen binden.
+
+### Alexa
+
+- Eigene Seite im Seitenmenü (braucht den Server): Alexa-Bridge ein-/ausschalten mit Statushinweis (läuft / läuft nicht auf Port), Liste der virtuellen Lampen mit ihren belegten Befehlen, anlegen, bearbeiten, löschen (mit Bestätigung).
+- „Alle Lampen, Räume und Heizungen hinzufügen“ legt für jede noch nicht zugeordnete Lampe, jeden Raum/jede Zone (ohne „Zuhause“) und jede Heizung ein Gerät mit Standardzuordnung an (Lampen/Räume: an, aus, Helligkeit durchgereicht, Farbe und Farbtemperatur, wenn die Lampe bzw. mindestens eine Lampe des Raums sie kann; Lampen ohne Dimmfunktion ohne Helligkeit; Heizung: An 23 °C, Aus 4 °C, Helligkeit = minimale Öffnung). Doppelte Namen bekommen ein Suffix; es zeigt, wie viele Geräte hinzukamen.
+- Editor je Gerät: Name und je Befehl (Einschalten, Ausschalten, Helligkeit, Farbe, Farbtemperatur) eine Liste von Aktionen; ein Dialog wählt Typ, Ziel (Lampe, Raum/Zone, Szene, Heizung) und Wert (Temperatur, Öffnung in Prozent oder „Helligkeit von Alexa“). Der Editor prüft vor dem Speichern wie der Server.
 
 ### Dashboard-Widget
 
@@ -272,9 +299,15 @@ Die App ersetzt Lightdeck/HomeDeck und wird als Update darüber installiert (App
 
 - Liste mit lesbarer Beschreibung (Wann/Dann), aktivieren/deaktivieren, löschen.
 - „Testen“ führt eine Routine sofort aus (ohne Bedingungen und Cooldown) und meldet Erfolg oder Fehler; dauert der Lauf länger als etwa 5 Sekunden, bleibt es bei „gestartet“.
-- Editor für alle Auslöser, Bedingungen und Aktionen, mit „Oder-Variante hinzufügen“ für weitere Varianten; die KI-Erstellung kann ebenfalls Varianten anlegen; Reihenfolge der Aktionen änderbar; Server-Validierung mit Hinweisen.
+- Editor für alle Auslöser, Bedingungen und Aktionen, mit „Oder-Variante hinzufügen“ für weitere Varianten.
+- Bedingungs-Editor als Baum (auch im Heizsperren-Editor): Formel-Vorschau mit Klammern; Auswahl der Verknüpfung der obersten Ebene (ab zwei Bedingungen); Klammern als eigene Zeilen „(“ bzw. „NICHT (“ mit Verknüpfungs-Chip (UND/ODER/NICHT) und „)“, eingerückt nach Tiefe; zwischen Geschwistern ein „UND“/„ODER“-Chip. Bedingung antippen öffnet den Bearbeiten-Dialog. Menü je Bedingung: „In Klammer setzen“, „Entfernen“; Menü je Klammer: „Bedingung hinzufügen“, „Klammer hinzufügen“, „Klammer auflösen“ (Inhalt bleibt), „Klammer mit Inhalt löschen“. Schaltflächen „Bedingung“ und „Klammer“ fügen auf oberster Ebene hinzu. Drag & Drop über den Griff (kurz gedrückt halten): Bedingungen und ganze Klammern lassen sich frei verschieben, auch in Klammern hinein oder heraus (vor „)“ ablegen = in die Klammer, danach = dahinter); eine gezogene Klammer klappt währenddessen zu einer Zeile zusammen; Verschiebungen über die erlaubte Tiefe werden ignoriert. Am Rand des sichtbaren Bereichs scrollt die Seite mit, solange die Liste dort verdeckt ist; ist sie ganz sichtbar, bleibt die Seite stehen. Die KI-Erstellung kennt Klammern; die KI-Erstellung kann ebenfalls Varianten anlegen; Reihenfolge der Aktionen änderbar; Server-Validierung mit Hinweisen.
 - KI-Erstellung: Gemini erzeugt eine Routine aus einer Beschreibung in Alltagssprache.
 - Routinen laufen auf dem Server und brauchen eine Server-Verbindung.
+- Zahlenfelder (auch Cooldown) haben ein Symbol { } zum Einsetzen einer Variablen; ein gebundenes Feld zeigt „Name · Wert“ und lässt sich über „Feste Zahl“ wieder lösen. Die Beschreibung nennt die verwendeten Variablen.
+
+### Variablen
+- Seite „Variablen“ im Seitenmenü: Liste mit Name, Wert und Verwendung („Verwendet in: …“), Hinzufügen und Bearbeiten im Dialog (Name frei und eindeutig, Zahl im erlaubten Bereich), Löschen mit Rückfrage.
+- Passt ein neuer Wert nicht zu einer Routine oder Sperre, nennt die App diese und speichert nicht.
 
 ### Ereignisse
 

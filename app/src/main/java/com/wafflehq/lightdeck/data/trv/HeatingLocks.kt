@@ -21,6 +21,8 @@ import com.wafflehq.homeserver.shared.model.SensorReadingDto
 import com.wafflehq.homeserver.shared.routine.BrightnessCondition
 import com.wafflehq.homeserver.shared.routine.Comparison
 import com.wafflehq.homeserver.shared.routine.ConditionDto
+import com.wafflehq.homeserver.shared.routine.ConditionGroup
+import com.wafflehq.homeserver.shared.routine.ConditionLogic
 import com.wafflehq.homeserver.shared.routine.ContactCondition
 import com.wafflehq.homeserver.shared.routine.HumidityCondition
 import com.wafflehq.homeserver.shared.routine.LightLevelCondition
@@ -122,7 +124,7 @@ class SyncedHeatingLocks(
         val cached = cache.load()
         val locks = cached.locks.filter { it.enabled && it.appliesTo(address) }
         if (locks.isEmpty()) return emptyList()
-        val readings = listen(locks.flatMap { it.conditions }.mapNotNull(::sensorAddress).toSet())
+        val readings = listen(ConditionLogic.leaves(locks.flatMap { it.conditions }).mapNotNull(::sensorAddress).toSet())
         return locks.filter { lock ->
             val wasActive = lock.id in cached.activeIds
             HeatingLockEvaluator.isTriggered(lock) { condition ->
@@ -166,6 +168,7 @@ class SyncedHeatingLocks(
     }?.let(ValveCandidates::normalizeAddress)
 
     private fun evaluate(condition: ConditionDto, readings: Map<String, SensorReadingDto>): ConditionResult {
+        if (condition is ConditionGroup) return ConditionLogic.evaluate(condition) { evaluate(it, readings) }
         val time = now()
         val reading = sensorAddress(condition)?.let { readings[it] }
         val met: Boolean? = when (condition) {

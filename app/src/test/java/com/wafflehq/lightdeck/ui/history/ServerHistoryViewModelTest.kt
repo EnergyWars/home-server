@@ -29,10 +29,10 @@ class ServerHistoryViewModelTest {
         assertTrue(state.loaded)
         assertEquals(ServerTestData.lightHistory, state.lights)
         assertEquals(ServerTestData.valveHistory, state.valves)
-        val (from, to, resolution) = api.historyQueries.single()
+        val (from, to, resolution) = api.historyQueries.first()
         assertEquals(HistoryResolution.HOUR, resolution)
         assertEquals(StatisticsRange.DAY.millis, to - from)
-        assertEquals(listOf("lightHistory(HOUR)", "valveHistory(HOUR)", "sensorHistory(HOUR)"), api.calls)
+        assertEquals(listOf("lightHistory(HOUR)", "valveHistory(FIVE_MINUTES)", "sensorHistory(FIVE_MINUTES)"), api.calls)
     }
 
     @Test
@@ -67,7 +67,7 @@ class HistoryRangesTest {
 
     @Test
     fun `day uses the last 24 hours`() {
-        assertEquals(HistoryWindow(now - StatisticsRange.DAY.millis, now, HistoryResolution.HOUR), HistoryRanges.window(StatisticsRange.DAY, now, zone))
+        assertEquals(HistoryWindow(now - StatisticsRange.DAY.millis, now, HistoryResolution.HOUR, HistoryResolution.FIVE_MINUTES), HistoryRanges.window(StatisticsRange.DAY, now, zone))
     }
 
     @Test

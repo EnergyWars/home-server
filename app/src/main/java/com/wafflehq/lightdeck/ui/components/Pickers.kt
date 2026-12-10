@@ -91,6 +91,7 @@ fun NumberField(
     modifier: Modifier = Modifier,
     decimal: Boolean = true,
     tag: String? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val format = { number: Number? -> number?.let { if (decimal) it.toString() else it.toLong().toString() }.orEmpty() }
     var text by remember { mutableStateOf(format(value)) }
@@ -106,6 +107,7 @@ fun NumberField(
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
+        trailingIcon = trailingIcon,
         modifier = modifier.fillMaxWidth().let { if (tag != null) it.testTag(tag) else it },
     )
 }

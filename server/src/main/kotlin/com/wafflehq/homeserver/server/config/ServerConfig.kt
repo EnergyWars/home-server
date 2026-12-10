@@ -16,6 +16,7 @@ data class ServerConfig(
     val bluetoothEnabled: Boolean,
     val bluetoothAdapter: String?,
     val bleChunkSize: Int,
+    val alexaPort: Int,
 ) {
     val databaseUrl: String get() = "jdbc:sqlite:${dataDir.resolve(DATABASE_FILE)}"
 
@@ -23,6 +24,7 @@ data class ServerConfig(
         const val DATABASE_FILE = "home-server.db"
         const val DEFAULT_PORT = 8080
         const val DEFAULT_CHUNK_SIZE = 20
+        const val DEFAULT_ALEXA_PORT = 80
         const val MIN_TOKEN_LENGTH = 24
 
         fun fromEnvironment(env: Map<String, String>): ServerConfig {
@@ -39,6 +41,7 @@ data class ServerConfig(
                 bluetoothEnabled = env["HOME_SERVER_BLUETOOTH"]?.lowercase() != "false",
                 bluetoothAdapter = env["HOME_SERVER_BT_ADAPTER"]?.takeIf { it.isNotBlank() },
                 bleChunkSize = env["HOME_SERVER_BLE_CHUNK"]?.toIntOrNull()?.takeIf { it in 20..512 } ?: DEFAULT_CHUNK_SIZE,
+                alexaPort = env["HOME_SERVER_ALEXA_PORT"]?.toIntOrNull()?.takeIf { it in 0..65_535 } ?: DEFAULT_ALEXA_PORT,
             )
         }
     }

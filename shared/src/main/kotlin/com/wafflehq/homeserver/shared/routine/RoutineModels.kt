@@ -31,6 +31,13 @@ enum class TemperatureSource { HUE_SENSOR, VALVE, BLE_SENSOR }
 enum class DayPhase { DAYLIGHT, DARK }
 
 @Serializable
+enum class LogicOperator { ALL, ANY, NONE }
+
+interface VariableBound {
+    val vars: Map<String, String>
+}
+
+@Serializable
 sealed interface TriggerDto
 
 @Serializable
@@ -39,11 +46,16 @@ data class TimeTrigger(val at: String, val days: Set<Weekday> = Weekday.ALL) : T
 
 @Serializable
 @SerialName("sun")
-data class SunTrigger(val event: SunEvent, val offsetMinutes: Int = 0, val days: Set<Weekday> = Weekday.ALL) : TriggerDto
+data class SunTrigger(
+    val event: SunEvent,
+    val offsetMinutes: Int = 0,
+    val days: Set<Weekday> = Weekday.ALL,
+    override val vars: Map<String, String> = emptyMap(),
+) : TriggerDto, VariableBound
 
 @Serializable
 @SerialName("interval")
-data class IntervalTrigger(val minutes: Int) : TriggerDto
+data class IntervalTrigger(val minutes: Int, override val vars: Map<String, String> = emptyMap()) : TriggerDto, VariableBound
 
 @Serializable
 @SerialName("motion")
@@ -51,11 +63,20 @@ data class MotionTrigger(val sensorId: String) : TriggerDto
 
 @Serializable
 @SerialName("no_motion")
-data class NoMotionTrigger(val sensorId: String, val minutes: Int = 0) : TriggerDto
+data class NoMotionTrigger(
+    val sensorId: String,
+    val minutes: Int = 0,
+    override val vars: Map<String, String> = emptyMap(),
+) : TriggerDto, VariableBound
 
 @Serializable
 @SerialName("light_level")
-data class LightLevelTrigger(val sensorId: String, val comparison: Comparison, val lux: Double) : TriggerDto
+data class LightLevelTrigger(
+    val sensorId: String,
+    val comparison: Comparison,
+    val lux: Double,
+    override val vars: Map<String, String> = emptyMap(),
+) : TriggerDto, VariableBound
 
 @Serializable
 @SerialName("temperature")
@@ -64,7 +85,8 @@ data class TemperatureTrigger(
     val sourceId: String,
     val comparison: Comparison,
     val celsius: Double,
-) : TriggerDto
+    override val vars: Map<String, String> = emptyMap(),
+) : TriggerDto, VariableBound
 
 @Serializable
 @SerialName("button")
@@ -76,11 +98,21 @@ data class LightStateTrigger(val targetType: TargetType, val targetId: String, v
 
 @Serializable
 @SerialName("contact")
-data class ContactTrigger(val sensorId: String, val open: Boolean, val minutes: Int = 0) : TriggerDto
+data class ContactTrigger(
+    val sensorId: String,
+    val open: Boolean,
+    val minutes: Int = 0,
+    override val vars: Map<String, String> = emptyMap(),
+) : TriggerDto, VariableBound
 
 @Serializable
 @SerialName("humidity")
-data class HumidityTrigger(val sensorId: String, val comparison: Comparison, val percent: Int) : TriggerDto
+data class HumidityTrigger(
+    val sensorId: String,
+    val comparison: Comparison,
+    val percent: Int,
+    override val vars: Map<String, String> = emptyMap(),
+) : TriggerDto, VariableBound
 
 @Serializable
 @SerialName("brightness")
@@ -103,7 +135,12 @@ data class DayPhaseCondition(val phase: DayPhase) : ConditionDto
 
 @Serializable
 @SerialName("light_level")
-data class LightLevelCondition(val sensorId: String, val comparison: Comparison, val lux: Double) : ConditionDto
+data class LightLevelCondition(
+    val sensorId: String,
+    val comparison: Comparison,
+    val lux: Double,
+    override val vars: Map<String, String> = emptyMap(),
+) : ConditionDto, VariableBound
 
 @Serializable
 @SerialName("light_state")
@@ -120,7 +157,8 @@ data class TemperatureCondition(
     val sourceId: String,
     val comparison: Comparison,
     val celsius: Double,
-) : ConditionDto
+    override val vars: Map<String, String> = emptyMap(),
+) : ConditionDto, VariableBound
 
 @Serializable
 @SerialName("contact")
@@ -128,30 +166,60 @@ data class ContactCondition(val sensorId: String, val open: Boolean) : Condition
 
 @Serializable
 @SerialName("humidity")
-data class HumidityCondition(val sensorId: String, val comparison: Comparison, val percent: Int) : ConditionDto
+data class HumidityCondition(
+    val sensorId: String,
+    val comparison: Comparison,
+    val percent: Int,
+    override val vars: Map<String, String> = emptyMap(),
+) : ConditionDto, VariableBound
 
 @Serializable
 @SerialName("brightness")
 data class BrightnessCondition(val sensorId: String, val brightness: Brightness) : ConditionDto
 
 @Serializable
+@SerialName("group")
+data class ConditionGroup(
+    val operator: LogicOperator = LogicOperator.ALL,
+    val conditions: List<ConditionDto> = emptyList(),
+) : ConditionDto
+
+@Serializable
 sealed interface ActionDto
 
 @Serializable
 @SerialName("light")
-data class LightAction(val targetType: TargetType, val targetId: String, val command: LightCommandDto) : ActionDto
+data class LightAction(
+    val targetType: TargetType,
+    val targetId: String,
+    val command: LightCommandDto,
+    override val vars: Map<String, String> = emptyMap(),
+) : ActionDto, VariableBound
 
 @Serializable
 @SerialName("scene")
-data class SceneAction(val sceneId: String, val brightness: Double? = null, val transitionMs: Long? = null) : ActionDto
+data class SceneAction(
+    val sceneId: String,
+    val brightness: Double? = null,
+    val transitionMs: Long? = null,
+    override val vars: Map<String, String> = emptyMap(),
+) : ActionDto, VariableBound
 
 @Serializable
 @SerialName("valve_target")
-data class ValveTargetAction(val address: String, val celsius: Double) : ActionDto
+data class ValveTargetAction(
+    val address: String,
+    val celsius: Double,
+    override val vars: Map<String, String> = emptyMap(),
+) : ActionDto, VariableBound
 
 @Serializable
 @SerialName("valve_boost")
-data class ValveBoostAction(val address: String, val durationSeconds: Int) : ActionDto
+data class ValveBoostAction(
+    val address: String,
+    val durationSeconds: Int,
+    override val vars: Map<String, String> = emptyMap(),
+) : ActionDto, VariableBound
 
 @Serializable
 @SerialName("valve_boost_stop")
@@ -159,7 +227,11 @@ data class ValveBoostStopAction(val address: String) : ActionDto
 
 @Serializable
 @SerialName("valve_position")
-data class ValvePositionAction(val address: String, val percent: Int) : ActionDto
+data class ValvePositionAction(
+    val address: String,
+    val percent: Int,
+    override val vars: Map<String, String> = emptyMap(),
+) : ActionDto, VariableBound
 
 @Serializable
 @SerialName("valve_stage")
@@ -179,7 +251,7 @@ data class MotionSensorAction(val sensorId: String, val enabled: Boolean) : Acti
 
 @Serializable
 @SerialName("delay")
-data class DelayAction(val seconds: Int) : ActionDto
+data class DelayAction(val seconds: Int, override val vars: Map<String, String> = emptyMap()) : ActionDto, VariableBound
 
 @Serializable
 data class RoutineBranchDto(
@@ -199,7 +271,8 @@ data class RoutineDto(
     val lastRunAt: String? = null,
     val lastResult: String? = null,
     val branches: List<RoutineBranchDto> = emptyList(),
-) {
+    override val vars: Map<String, String> = emptyMap(),
+) : VariableBound {
     val allBranches: List<RoutineBranchDto> get() = listOf(RoutineBranchDto(triggers, conditions)) + branches
 }
 

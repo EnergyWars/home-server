@@ -1,6 +1,7 @@
 package com.wafflehq.homeserver.shared.model
 
 import com.wafflehq.homeserver.shared.routine.ConditionDto
+import com.wafflehq.homeserver.shared.routine.VariableBound
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -20,7 +21,8 @@ data class HeatingLockDto(
     val restore: Boolean = true,
     val childLock: Boolean = false,
     val lockWhenSensorMissing: Boolean = false,
-) {
+    override val vars: Map<String, String> = emptyMap(),
+) : VariableBound {
     fun appliesTo(address: String): Boolean = valves.isEmpty() || valves.any { it.equals(address, ignoreCase = true) }
 }
 

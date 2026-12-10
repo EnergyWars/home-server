@@ -81,12 +81,17 @@ class SensorRoutineTest {
     private var editor by mutableStateOf(EditorState(RoutineDto(name = "s", triggers = triggers, conditions = conditions), loaded = true))
 
     private fun show() {
-        val actions = EditorActions(onTrigger = { _, t -> savedTriggers += t }, onCondition = { _, c -> savedConditions += c })
+        val actions = EditorActions(onTrigger = { _, t -> savedTriggers += t }, onConditions = { _, c -> savedConditions += c.filterNot { it in conditions } })
         rule.setThemedContent { RoutineEditorContent(false, editor, refs, false, AiState(), null, false, actions) }
     }
 
-    private fun edit(section: Section, index: Int, change: () -> Unit = {}) {
-        rule.onNodeWithTag(EditorTags.item(section, index)).tap()
+    private fun edit(section: Section, index: Int, change: () -> Unit = {}) = edit(EditorTags.item(section, index), change)
+
+    private fun editCondition(index: Int, change: () -> Unit = {}) =
+        edit(ConditionTreeTags.row(EditorTags.conditionScope(0), listOf(index)), change)
+
+    private fun edit(tag: String, change: () -> Unit) {
+        rule.onNodeWithTag(tag).tap()
         change()
         rule.onNodeWithTag(EditorTags.ITEM_SAVE).performClick()
         rule.waitForIdle()
@@ -114,15 +119,12 @@ class SensorRoutineTest {
     fun `sensor conditions can be edited`() {
         show()
 
-        edit(Section.CONDITION, 0) { rule.onNodeWithTag(ItemFieldTags.SWITCH).tap() }
-        edit(Section.CONDITION, 1) { rule.onNodeWithTag(ItemFieldTags.NUMBER).performTextReplacement("40") }
-        edit(Section.CONDITION, 2)
-        edit(Section.CONDITION, 3)
+        editCondition(0) { rule.onNodeWithTag(ItemFieldTags.SWITCH).tap() }
+        editCondition(1) { rule.onNodeWithTag(ItemFieldTags.NUMBER).performTextReplacement("40") }
+        editCondition(2)
+        editCondition(3)
 
-        assertEquals(
-            listOf(ContactCondition(contact, false), HumidityCondition(climate, Comparison.ABOVE, 40), conditions[2], conditions[3]),
-            savedConditions,
-        )
+        assertEquals(listOf(ContactCondition(contact, false), HumidityCondition(climate, Comparison.ABOVE, 40)), savedConditions)
     }
 
     @Test

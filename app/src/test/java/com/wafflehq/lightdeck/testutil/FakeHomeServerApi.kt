@@ -1,5 +1,8 @@
 package com.wafflehq.lightdeck.testutil
 
+import com.wafflehq.homeserver.shared.alexa.AlexaConfigDto
+import com.wafflehq.homeserver.shared.alexa.AlexaStateDto
+import com.wafflehq.homeserver.shared.model.VariableDto
 import com.wafflehq.homeserver.shared.model.HeatingLockDto
 import com.wafflehq.homeserver.shared.model.HeatingLockStatusDto
 import com.wafflehq.homeserver.shared.model.SensorCandidateDto
@@ -59,6 +62,10 @@ class FakeHomeServerApi : HomeServerApi {
     var activeLockIds: Set<String> = emptySet()
     var sensorReport: SensorHistoryReportDto = ServerTestData.sensorHistory
     val savedLocks = mutableListOf<HeatingLockDto>()
+    var alexaState = AlexaStateDto(AlexaConfigDto(), listening = true, port = 80, bridgeId = "02AABBFFFECCDDEE")
+    val savedAlexa = mutableListOf<AlexaConfigDto>()
+    var variableList: List<VariableDto> = emptyList()
+    val savedVariables = mutableListOf<List<VariableDto>>()
 
     private fun record(name: String, vararg args: Any?) {
         calls += if (args.isEmpty()) name else "$name(${args.joinToString(",")})"
@@ -202,6 +209,24 @@ class FakeHomeServerApi : HomeServerApi {
     override suspend fun deleteHeatingLock(id: String) {
         record("deleteHeatingLock", id)
         lockList = lockList.filterNot { it.id == id }
+    }
+
+    override suspend fun alexa() = alexaState.also { record("alexa") }
+
+    override suspend fun saveAlexa(config: AlexaConfigDto): AlexaStateDto {
+        record("saveAlexa")
+        savedAlexa += config
+        var next = alexaState.config.devices.maxOfOrNull { it.id } ?: 0
+        val devices = config.devices.map { if (it.id > 0) it else it.copy(id = ++next) }
+        return alexaState.copy(config = config.copy(devices = devices)).also { alexaState = it }
+    }
+
+    override suspend fun variables() = variableList.also { record("variables") }
+
+    override suspend fun saveVariables(variables: List<VariableDto>): List<VariableDto> {
+        record("saveVariables")
+        savedVariables += variables
+        return variables.map { it.copy(name = it.name.trim()) }.also { variableList = it }
     }
 
     override suspend fun sensorHistory(from: Long, to: Long, resolution: HistoryResolution): SensorHistoryReportDto {

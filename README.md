@@ -63,6 +63,7 @@ Die Konfiguration steht in `/etc/home-server/home-server.env`:
 | `HOME_SERVER_BLUETOOTH` | `true` | Bluetooth aktivieren |
 | `HOME_SERVER_BT_ADAPTER` | – | Adapter, z. B. `hci0` |
 | `HOME_SERVER_BLE_CHUNK` | `20` | GATT-Schreibblockgröße (20–512) |
+| `HOME_SERVER_ALEXA_PORT` | `80` | Port der Alexa-Bridge (Hue-Emulation); `0` schaltet sie ab |
 
 Nach einer Änderung den Dienst neu starten: `sudo systemctl restart home-server`. Logs: `journalctl -u home-server -f`.
 
@@ -104,6 +105,8 @@ Das TLS-Zertifikat der Bridge wird beim ersten Kontakt gepinnt (Trust on first u
 | Verlauf | `GET /api/v1/history/lights?from=&to=&resolution=hour\|day`, `GET /api/v1/history/valves?from=&to=&resolution=hour\|day`, `GET /api/v1/history/sensors?from=&to=&resolution=hour\|day` |
 | Funksensoren | `GET/POST /api/v1/ble-sensors`, `POST /api/v1/ble-sensors/scan`, `PATCH/DELETE /api/v1/ble-sensors/{mac}`, `PUT /api/v1/valves/{mac}/external-sensor` |
 | Heizsperren | `GET/POST /api/v1/heating-locks`, `PUT/DELETE /api/v1/heating-locks/{id}`, `GET /api/v1/heating-lock-status` |
+| Alexa | `GET/PUT /api/v1/alexa` (Bridge-Zustand und virtuelle Lampen) |
+| Variablen | `GET/PUT /api/v1/variables` (ganze Liste; ein `PUT` übernimmt neue Werte in alle Routinen und Heizsperren, die sie verwenden) |
 
 Beispiel:
 
@@ -111,6 +114,16 @@ Beispiel:
 curl -H "Authorization: Bearer $TOKEN" -X PUT -H 'Content-Type: application/json' \
   -d '{"on":true,"brightness":60,"mirek":300}' http://raspberrypi:8080/api/v1/groups/<id>/state
 ```
+
+## Alexa
+
+Der Server kann sich im Heimnetz als Hue Bridge ausgeben, damit Alexa ihn findet:
+
+1. In der App unter „Alexa“ die Bridge einschalten und „Alle Lampen, Räume und Heizungen hinzufügen“ antippen (oder Geräte einzeln anlegen).
+2. Dem Raspberry Pi das Lauschen auf Port 80 erlauben: `deploy/home-server.service` setzt dafür `AmbientCapabilities=CAP_NET_BIND_SERVICE`; nach einem Update `sudo systemctl daemon-reload && sudo systemctl restart home-server`. Alternativ `HOME_SERVER_ALEXA_PORT` ändern (Alexa erwartet aber Port 80).
+3. In der Alexa-App „Geräte suchen“ oder sagen: „Alexa, finde meine Geräte“. Alexa muss im selben Netz wie der Pi sein (UDP 1900 und TCP 80 dürfen nicht blockiert sein).
+
+Nur zugeordnete Befehle wirken. Eine Heizung ist als Lampe angelegt: „an“ = 23 °C, „aus“ = 4 °C, Prozent = minimale Ventilöffnung.
 
 ## Android-App
 

@@ -34,12 +34,14 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wafflehq.lightdeck.R
 import com.wafflehq.lightdeck.domain.common.UiText
+import com.wafflehq.lightdeck.domain.routine.ConditionTree
 import com.wafflehq.lightdeck.domain.routine.ItemType
 import com.wafflehq.lightdeck.domain.routine.RoutineDescriber
 import com.wafflehq.lightdeck.domain.routine.RoutineReferences
 import com.wafflehq.lightdeck.domain.routine.RoutineTemplates
 import com.wafflehq.homeserver.shared.routine.ActionDto
 import com.wafflehq.homeserver.shared.routine.ConditionDto
+import com.wafflehq.homeserver.shared.routine.LogicOperator
 import com.wafflehq.homeserver.shared.routine.RoutineIssue
 import com.wafflehq.homeserver.shared.routine.RoutineIssueCode
 import com.wafflehq.homeserver.shared.routine.RoutinePart
@@ -47,7 +49,8 @@ import com.wafflehq.homeserver.shared.routine.TriggerDto
 import com.wafflehq.lightdeck.ui.components.BusyIndicator
 import com.wafflehq.lightdeck.ui.components.ChoiceField
 import com.wafflehq.lightdeck.ui.components.ErrorBanner
-import com.wafflehq.lightdeck.ui.components.NumberField
+import com.wafflehq.lightdeck.ui.components.VariableNumberField
+import com.wafflehq.homeserver.shared.routine.VariableSlots
 import com.wafflehq.lightdeck.ui.components.SwitchLine
 import com.wafflehq.lightdeck.ui.components.TextInput
 import com.wafflehq.lightdeck.ui.components.resolve
@@ -86,6 +89,7 @@ object EditorTags {
     fun remove(section: Section, index: Int, branch: Int = 0) = "editor_remove_${section.name}_$index${suffix(branch)}"
     private fun suffix(branch: Int) = if (branch == 0) "" else "_branch$branch"
     fun up(index: Int) = "editor_up_$index"
+    fun conditionScope(branch: Int) = "branch$branch"
     fun down(index: Int) = "editor_down_$index"
 }
 
@@ -95,8 +99,9 @@ data class EditorActions(
     val onName: (String) -> Unit = {},
     val onEnabled: (Boolean) -> Unit = {},
     val onCooldown: (Int) -> Unit = {},
+    val onVariable: (String, String?) -> Unit = { _, _ -> },
     val onTrigger: (Int?, TriggerDto) -> Unit = { _, _ -> },
-    val onCondition: (Int?, ConditionDto) -> Unit = { _, _ -> },
+    val onConditions: (Int, List<ConditionDto>) -> Unit = { _, _ -> },
     val onAction: (Int?, ActionDto) -> Unit = { _, _ -> },
     val onRemove: (Section, Int) -> Unit = { _, _ -> },
     val onMove: (Int, Int) -> Unit = { _, _ -> },
@@ -106,7 +111,6 @@ data class EditorActions(
     val onAddBranch: () -> Unit = {},
     val onRemoveBranch: (Int) -> Unit = {},
     val onBranchTrigger: (Int, Int?, TriggerDto) -> Unit = { _, _, _ -> },
-    val onBranchCondition: (Int, Int?, ConditionDto) -> Unit = { _, _, _ -> },
     val onBranchRemove: (Int, Section, Int) -> Unit = { _, _, _ -> },
 )
 
@@ -133,8 +137,9 @@ fun RoutineEditorRoute(onBack: () -> Unit, viewModel: RoutineEditorViewModel = h
             onName = viewModel::setName,
             onEnabled = viewModel::setEnabled,
             onCooldown = viewModel::setCooldown,
+            onVariable = viewModel::bindVariable,
             onTrigger = viewModel::putTrigger,
-            onCondition = viewModel::putCondition,
+            onConditions = viewModel::setConditions,
             onAction = viewModel::putAction,
             onRemove = viewModel::remove,
             onMove = viewModel::move,
@@ -144,7 +149,6 @@ fun RoutineEditorRoute(onBack: () -> Unit, viewModel: RoutineEditorViewModel = h
             onAddBranch = { viewModel.addBranch() },
             onRemoveBranch = { viewModel.removeBranch(it) },
             onBranchTrigger = { branch, index, trigger -> viewModel.putBranchTrigger(branch, index, trigger) },
-            onBranchCondition = { branch, index, condition -> viewModel.putBranchCondition(branch, index, condition) },
             onBranchRemove = { branch, section, index -> viewModel.removeBranchItem(branch, section, index) },
         ),
     )
@@ -152,7 +156,6 @@ fun RoutineEditorRoute(onBack: () -> Unit, viewModel: RoutineEditorViewModel = h
 
 private sealed interface Editing {
     data class Trigger(val index: Int?, val item: TriggerDto, val branch: Int) : Editing
-    data class Condition(val index: Int?, val item: ConditionDto, val branch: Int) : Editing
     data class Action(val index: Int?, val item: ActionDto) : Editing
 }
 
@@ -170,6 +173,7 @@ fun RoutineEditorContent(
     var editing by remember { mutableStateOf<Editing?>(null) }
     val routine = editor.routine
     val describer = RoutineDescriber(refs)
+    val scrollState = rememberScrollState()
     EditorScaffold(
         title = stringResource(if (isNew) R.string.editor_title_new else R.string.editor_title_edit),
         onBack = actions.onBack,
@@ -180,7 +184,7 @@ fun RoutineEditorContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(AppSpacing.lg)
                 .testTag(EditorTags.ROOT),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
@@ -198,9 +202,15 @@ fun RoutineEditorContent(
             }
             TextInput(stringResource(R.string.editor_name), routine.name, actions.onName, tag = EditorTags.NAME)
             SwitchLine(stringResource(R.string.editor_enabled), routine.enabled, actions.onEnabled, tag = EditorTags.ENABLED)
-            NumberField(
-                stringResource(R.string.editor_cooldown), routine.cooldownSeconds, { it?.let { value -> actions.onCooldown(value.toInt()) } },
-                decimal = false, tag = EditorTags.COOLDOWN,
+            VariableNumberField(
+                label = stringResource(R.string.editor_cooldown),
+                value = routine.cooldownSeconds,
+                onValue = { it?.let { value -> actions.onCooldown(value.toInt()) } },
+                variables = refs.variables,
+                variableId = routine.vars[VariableSlots.COOLDOWN_SECONDS],
+                onVariable = { actions.onVariable(VariableSlots.COOLDOWN_SECONDS, it) },
+                decimal = false,
+                tag = EditorTags.COOLDOWN,
             )
             routine.allBranches.forEachIndexed { branch, entry ->
                 if (routine.branches.isNotEmpty()) {
@@ -216,15 +226,15 @@ fun RoutineEditorContent(
                     },
                     branch = branch,
                 )
-                ItemSection(
-                    section = Section.CONDITION, title = R.string.editor_conditions, hint = R.string.editor_conditions_hint,
-                    items = entry.conditions.map(describer::condition),
-                    onAdd = { editing = Editing.Condition(null, RoutineTemplates.conditions.first().create(refs), branch) },
-                    onEdit = { editing = Editing.Condition(it, entry.conditions[it], branch) },
-                    onRemove = {
-                        if (branch == 0) actions.onRemove(Section.CONDITION, it) else actions.onBranchRemove(branch, Section.CONDITION, it)
-                    },
-                    branch = branch,
+                ConditionTreeEditor(
+                    title = R.string.editor_conditions,
+                    hint = R.string.editor_conditions_hint,
+                    root = ConditionTree.root(entry.conditions),
+                    rootOperators = LogicOperator.entries,
+                    refs = refs,
+                    scope = EditorTags.conditionScope(branch),
+                    onChange = { actions.onConditions(branch, ConditionTree.conditions(it)) },
+                    scrollState = scrollState,
                 )
             }
             AppButton(
@@ -250,10 +260,6 @@ fun RoutineEditorContent(
             if (current.branch == 0) actions.onTrigger(current.index, it) else actions.onBranchTrigger(current.branch, current.index, it)
             editing = null
         }, { editing = null }) { item, change -> TriggerFields(item, refs, change) }
-        is Editing.Condition -> ItemDialog(R.string.editor_conditions, RoutineTemplates.conditions, current.item, refs, {
-            if (current.branch == 0) actions.onCondition(current.index, it) else actions.onBranchCondition(current.branch, current.index, it)
-            editing = null
-        }, { editing = null }) { item, change -> ConditionFields(item, refs, change) }
         is Editing.Action -> ItemDialog(R.string.editor_actions, RoutineTemplates.actions, current.item, refs, {
             actions.onAction(current.index, it)
             editing = null
@@ -440,4 +446,7 @@ fun issueCodeLabel(code: RoutineIssueCode): Int = when (code) {
     RoutineIssueCode.EMPTY_LIGHT_COMMAND -> R.string.issue_empty_command
     RoutineIssueCode.DELAY_OUT_OF_RANGE -> R.string.issue_delay
     RoutineIssueCode.COOLDOWN_OUT_OF_RANGE -> R.string.issue_cooldown
+    RoutineIssueCode.EMPTY_GROUP -> R.string.issue_empty_group
+    RoutineIssueCode.GROUP_TOO_DEEP -> R.string.issue_group_too_deep
+    RoutineIssueCode.UNKNOWN_VARIABLE -> R.string.issue_unknown_variable
 }

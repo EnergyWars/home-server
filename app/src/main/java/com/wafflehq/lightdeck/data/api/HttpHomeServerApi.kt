@@ -5,6 +5,8 @@ import com.wafflehq.homeserver.shared.ApiRoutes
 import com.wafflehq.homeserver.shared.model.AddSensorRequest
 import com.wafflehq.homeserver.shared.model.AddValveRequest
 import com.wafflehq.homeserver.shared.model.ExternalSensorRequest
+import com.wafflehq.homeserver.shared.alexa.AlexaConfigDto
+import com.wafflehq.homeserver.shared.alexa.AlexaStateDto
 import com.wafflehq.homeserver.shared.model.HeatingLockDto
 import com.wafflehq.homeserver.shared.model.HeatingLockStatusDto
 import com.wafflehq.homeserver.shared.model.RenameSensorRequest
@@ -34,6 +36,7 @@ import com.wafflehq.homeserver.shared.model.ValveHistoryReportDto
 import com.wafflehq.homeserver.shared.model.ValveOffsetRequest
 import com.wafflehq.homeserver.shared.model.ValveStageRequest
 import com.wafflehq.homeserver.shared.model.ValveTargetRequest
+import com.wafflehq.homeserver.shared.model.VariableDto
 import com.wafflehq.homeserver.shared.routine.RoutineDto
 import com.wafflehq.homeserver.shared.routine.RoutineIssue
 import com.wafflehq.homeserver.shared.routine.RoutineRunDto
@@ -131,6 +134,14 @@ class HttpHomeServerApi(
     override suspend fun updateHeatingLock(lock: HeatingLockDto) =
         send("PUT", ApiRoutes.heatingLock(lock.id), body(HeatingLockDto.serializer(), lock), HeatingLockDto.serializer())
     override suspend fun deleteHeatingLock(id: String) = sendUnit("DELETE", ApiRoutes.heatingLock(id), null)
+
+    override suspend fun alexa() = get(ApiRoutes.ALEXA, AlexaStateDto.serializer())
+    override suspend fun saveAlexa(config: AlexaConfigDto) =
+        send("PUT", ApiRoutes.ALEXA, body(AlexaConfigDto.serializer(), config), AlexaStateDto.serializer())
+
+    override suspend fun variables() = get(ApiRoutes.VARIABLES, ListSerializer(VariableDto.serializer()))
+    override suspend fun saveVariables(variables: List<VariableDto>) =
+        send("PUT", ApiRoutes.VARIABLES, body(ListSerializer(VariableDto.serializer()), variables), ListSerializer(VariableDto.serializer()))
 
     override suspend fun sensorHistory(from: Long, to: Long, resolution: HistoryResolution) =
         get(historyPath(ApiRoutes.HISTORY_SENSORS, from, to, resolution), SensorHistoryReportDto.serializer())

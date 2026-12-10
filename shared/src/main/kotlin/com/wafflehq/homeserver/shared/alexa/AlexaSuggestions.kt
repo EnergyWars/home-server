@@ -21,21 +21,27 @@ object AlexaSuggestions {
                     name = name,
                     onActions = listOf(AlexaActionDto(AlexaActionType.LIGHT_ON, light.id)),
                     offActions = listOf(AlexaActionDto(AlexaActionType.LIGHT_OFF, light.id)),
-                    brightnessActions = if (light.capabilities.dimming) {
-                        listOf(AlexaActionDto(AlexaActionType.LIGHT_BRIGHTNESS, light.id))
-                    } else {
-                        emptyList()
-                    },
+                    brightnessActions = light.id.actionIf(light.capabilities.dimming, AlexaActionType.LIGHT_BRIGHTNESS),
+                    colorActions = light.id.actionIf(light.capabilities.color, AlexaActionType.LIGHT_COLOR),
+                    colorTemperatureActions =
+                        light.id.actionIf(light.capabilities.colorTemperature, AlexaActionType.LIGHT_COLOR_TEMPERATURE),
                 )
             }
         }
+        val lightsById = snapshot.lights.associateBy { it.id }
         snapshot.groups.filter { it.kind != GroupKind.HOME }.forEach { group ->
+            val members = group.lightIds.mapNotNull { lightsById[it] }
             add(Family.GROUP, group.id, group.name) { name ->
                 AlexaDeviceDto(
                     name = name,
                     onActions = listOf(AlexaActionDto(AlexaActionType.GROUP_ON, group.id)),
                     offActions = listOf(AlexaActionDto(AlexaActionType.GROUP_OFF, group.id)),
                     brightnessActions = listOf(AlexaActionDto(AlexaActionType.GROUP_BRIGHTNESS, group.id)),
+                    colorActions = group.id.actionIf(members.any { it.capabilities.color }, AlexaActionType.GROUP_COLOR),
+                    colorTemperatureActions = group.id.actionIf(
+                        members.any { it.capabilities.colorTemperature },
+                        AlexaActionType.GROUP_COLOR_TEMPERATURE,
+                    ),
                 )
             }
         }
@@ -52,6 +58,9 @@ object AlexaSuggestions {
         brightnessActions = listOf(AlexaActionDto(AlexaActionType.VALVE_MIN_OPENING, address)),
     )
 
+    private fun String.actionIf(condition: Boolean, type: AlexaActionType): List<AlexaActionDto> =
+        if (condition) listOf(AlexaActionDto(type, this)) else emptyList()
+
     private fun unique(name: String, taken: MutableSet<String>): String {
         val base = name.trim().take(AlexaLimits.MAX_NAME_LENGTH)
         var candidate = base
@@ -67,8 +76,12 @@ object AlexaSuggestions {
     private enum class Family { LIGHT, GROUP, SCENE, VALVE }
 
     private fun AlexaActionType.family(): Family = when (this) {
-        AlexaActionType.LIGHT_ON, AlexaActionType.LIGHT_OFF, AlexaActionType.LIGHT_BRIGHTNESS -> Family.LIGHT
-        AlexaActionType.GROUP_ON, AlexaActionType.GROUP_OFF, AlexaActionType.GROUP_BRIGHTNESS -> Family.GROUP
+        AlexaActionType.LIGHT_ON, AlexaActionType.LIGHT_OFF, AlexaActionType.LIGHT_BRIGHTNESS,
+        AlexaActionType.LIGHT_COLOR, AlexaActionType.LIGHT_COLOR_TEMPERATURE,
+        -> Family.LIGHT
+        AlexaActionType.GROUP_ON, AlexaActionType.GROUP_OFF, AlexaActionType.GROUP_BRIGHTNESS,
+        AlexaActionType.GROUP_COLOR, AlexaActionType.GROUP_COLOR_TEMPERATURE,
+        -> Family.GROUP
         AlexaActionType.SCENE_RECALL -> Family.SCENE
         AlexaActionType.VALVE_TARGET, AlexaActionType.VALVE_MIN_OPENING -> Family.VALVE
     }

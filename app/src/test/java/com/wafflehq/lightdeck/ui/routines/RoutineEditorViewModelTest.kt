@@ -18,6 +18,9 @@ import com.wafflehq.lightdeck.testutil.FakeGeminiGateway
 import com.wafflehq.lightdeck.testutil.FakeHomeServerApi
 import com.wafflehq.lightdeck.testutil.MainDispatcherRule
 import com.wafflehq.lightdeck.testutil.ServerTestData
+import com.wafflehq.homeserver.shared.model.VariableDto
+import com.wafflehq.homeserver.shared.routine.VariableSlots
+import kotlinx.coroutines.runBlocking
 import com.wafflehq.lib.gemini.GeminiError
 import com.wafflehq.lib.gemini.GeminiResult
 import org.junit.Assert.assertEquals
@@ -47,20 +50,38 @@ class RoutineEditorViewModelTest {
         viewModel.addBranch()
         viewModel.putBranchTrigger(1, null, MotionTrigger("motion-1"))
         viewModel.putBranchTrigger(1, 0, IntervalTrigger(5))
-        viewModel.putBranchCondition(1, null, DayPhaseCondition(DayPhase.DARK))
+        viewModel.setConditions(1, listOf(DayPhaseCondition(DayPhase.DARK)))
         viewModel.putBranchTrigger(7, null, IntervalTrigger(1))
+        viewModel.setConditions(7, listOf(DayPhaseCondition(DayPhase.DAYLIGHT)))
 
         val routine = viewModel.editor.value.routine
         assertEquals(listOf(RoutineBranchDto(listOf(IntervalTrigger(5)), listOf(DayPhaseCondition(DayPhase.DARK)))), routine.branches)
         assertTrue(routine.triggers.isEmpty())
 
         viewModel.removeBranchItem(1, Section.TRIGGER, 0)
-        viewModel.removeBranchItem(1, Section.CONDITION, 0)
+        viewModel.setConditions(1, emptyList())
         viewModel.removeBranchItem(1, Section.ACTION, 0)
         assertEquals(listOf(RoutineBranchDto()), viewModel.editor.value.routine.branches)
 
         viewModel.removeBranch(1)
         assertTrue(viewModel.editor.value.routine.branches.isEmpty())
+    }
+
+    @Test
+    fun `cooldown can use a variable and variables are refreshed`() {
+        api.variableList = listOf(VariableDto("v1", "pause", 120.0))
+        runBlocking { repository.refreshAll() }
+        api.variableList = api.variableList + VariableDto("v2", "other", 1.0)
+        val viewModel = editor()
+        assertEquals(listOf("v1", "v2"), viewModel.references.value.variables.map { it.id })
+
+        viewModel.bindVariable(VariableSlots.COOLDOWN_SECONDS, "v1")
+        assertEquals(120, viewModel.editor.value.routine.cooldownSeconds)
+        assertEquals(mapOf(VariableSlots.COOLDOWN_SECONDS to "v1"), viewModel.editor.value.routine.vars)
+
+        viewModel.bindVariable(VariableSlots.COOLDOWN_SECONDS, null)
+        assertTrue(viewModel.editor.value.routine.vars.isEmpty())
+        assertEquals(120, viewModel.editor.value.routine.cooldownSeconds)
     }
 
     @Test
@@ -105,7 +126,8 @@ class RoutineEditorViewModelTest {
         viewModel.putTrigger(null, MotionTrigger("motion-1"))
         viewModel.putTrigger(0, IntervalTrigger(5))
         viewModel.putTrigger(7, IntervalTrigger(10))
-        viewModel.putCondition(null, TimeWindowCondition("07:00", "08:00"))
+        viewModel.setConditions(0, listOf(TimeWindowCondition("07:00", "08:00")))
+        assertEquals(listOf(TimeWindowCondition("07:00", "08:00")), viewModel.editor.value.routine.conditions)
         viewModel.putAction(null, DelayAction(1))
         viewModel.putAction(null, DelayAction(2))
         viewModel.putAction(null, DelayAction(3))
@@ -114,7 +136,7 @@ class RoutineEditorViewModelTest {
         viewModel.move(2, 1)
         viewModel.move(5, -1)
         viewModel.remove(Section.TRIGGER, 1)
-        viewModel.remove(Section.CONDITION, 0)
+        viewModel.setConditions(0, emptyList())
         viewModel.remove(Section.ACTION, 2)
 
         val routine = viewModel.editor.value.routine

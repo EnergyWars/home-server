@@ -2,6 +2,7 @@ package com.wafflehq.homeserver.shared.heating
 
 import com.wafflehq.homeserver.shared.model.HeatingLockDto
 import com.wafflehq.homeserver.shared.routine.RoutineValidator
+import com.wafflehq.homeserver.shared.routine.Variables
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -13,12 +14,17 @@ enum class HeatingLockIssue {
     INVALID_CONDITION,
     MISSING_VALVE,
     DELAY_OUT_OF_RANGE,
+    UNKNOWN_VARIABLE,
 }
 
 object HeatingLockValidator {
     const val MAX_CONDITIONS = 16
     const val MAX_VALVES = 32
     const val MAX_DELAY_SECONDS = 3_600
+
+    fun validate(lock: HeatingLockDto, variables: Map<String, Double>): List<HeatingLockIssue> =
+        listOfNotNull(HeatingLockIssue.UNKNOWN_VARIABLE.takeIf { Variables.hasUnknown(lock, variables) }) +
+            validate(Variables.resolve(lock, variables))
 
     fun validate(lock: HeatingLockDto): List<HeatingLockIssue> = buildList {
         val name = lock.name.trim()

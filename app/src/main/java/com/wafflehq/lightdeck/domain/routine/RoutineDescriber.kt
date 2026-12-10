@@ -17,6 +17,8 @@ import com.wafflehq.homeserver.shared.routine.ButtonEvents
 import com.wafflehq.homeserver.shared.routine.ButtonTrigger
 import com.wafflehq.homeserver.shared.routine.Comparison
 import com.wafflehq.homeserver.shared.routine.ConditionDto
+import com.wafflehq.homeserver.shared.routine.ConditionGroup
+import com.wafflehq.homeserver.shared.routine.LogicOperator
 import com.wafflehq.homeserver.shared.routine.DayPhase
 import com.wafflehq.homeserver.shared.routine.DayPhaseCondition
 import com.wafflehq.homeserver.shared.routine.DelayAction
@@ -46,13 +48,26 @@ import com.wafflehq.homeserver.shared.routine.ValveLockAction
 import com.wafflehq.homeserver.shared.routine.ValvePositionAction
 import com.wafflehq.homeserver.shared.routine.ValveThermostatAction
 import com.wafflehq.homeserver.shared.routine.ValveTargetAction
+import com.wafflehq.homeserver.shared.routine.VariableBound
 import com.wafflehq.homeserver.shared.routine.Weekday
 import com.wafflehq.homeserver.shared.routine.WeekdayCondition
 import java.util.Locale
 
 class RoutineDescriber(private val refs: RoutineReferences) {
 
-    fun trigger(trigger: TriggerDto): UiText = when (trigger) {
+    fun trigger(trigger: TriggerDto): UiText = withVariables(triggerText(trigger), trigger)
+
+    fun condition(condition: ConditionDto): UiText = withVariables(conditionText(condition), condition)
+
+    fun action(action: ActionDto): UiText = withVariables(actionText(action), action)
+
+    private fun withVariables(text: UiText, item: Any): UiText {
+        val ids = (item as? VariableBound)?.vars?.values?.distinct().orEmpty()
+        if (ids.isEmpty()) return text
+        return UiText.Res(R.string.desc_with_variables, text, UiText.Joined(ids.map(refs::variableLabel)))
+    }
+
+    private fun triggerText(trigger: TriggerDto): UiText = when (trigger) {
         is TimeTrigger -> UiText.Res(R.string.desc_trigger_time, trigger.at, days(trigger.days))
         is SunTrigger -> UiText.Res(R.string.desc_trigger_sun, sunEvent(trigger.event), offset(trigger.offsetMinutes), days(trigger.days))
         is IntervalTrigger -> UiText.Res(R.string.desc_trigger_interval, trigger.minutes)
@@ -77,7 +92,7 @@ class RoutineDescriber(private val refs: RoutineReferences) {
         is BrightnessTrigger -> UiText.Res(R.string.desc_trigger_brightness, refs.label(RefKind.BRIGHTNESS, trigger.sensorId), brightness(trigger.brightness))
     }
 
-    fun condition(condition: ConditionDto): UiText = when (condition) {
+    private fun conditionText(condition: ConditionDto): UiText = when (condition) {
         is TimeWindowCondition -> UiText.Res(R.string.desc_condition_time, condition.from, condition.to)
         is WeekdayCondition -> UiText.Res(R.string.desc_condition_weekdays, days(condition.days))
         is DayPhaseCondition -> UiText.Res(if (condition.phase == DayPhase.DAYLIGHT) R.string.desc_condition_daylight else R.string.desc_condition_dark)
@@ -98,9 +113,21 @@ class RoutineDescriber(private val refs: RoutineReferences) {
         is BrightnessCondition -> UiText.Res(
             R.string.desc_condition_brightness, refs.label(RefKind.BRIGHTNESS, condition.sensorId), brightness(condition.brightness),
         )
+        is ConditionGroup -> when {
+            condition.conditions.isEmpty() -> UiText.Res(R.string.desc_condition_group_empty)
+            condition.operator == LogicOperator.NONE -> formula(condition)
+            else -> UiText.Res(R.string.formula_group, formula(condition))
+        }
     }
 
-    fun action(action: ActionDto): UiText = when (action) {
+    fun formula(group: ConditionGroup): UiText {
+        if (group.conditions.isEmpty()) return UiText.Res(R.string.desc_condition_group_empty)
+        val joiner = if (group.operator == LogicOperator.ALL) R.string.formula_and else R.string.formula_or
+        val inner = group.conditions.map(::condition).reduce { combined, part -> UiText.Res(joiner, combined, part) }
+        return if (group.operator == LogicOperator.NONE) UiText.Res(R.string.formula_not, inner) else inner
+    }
+
+    private fun actionText(action: ActionDto): UiText = when (action) {
         is LightAction -> UiText.Res(R.string.desc_action_light, target(action.targetType, action.targetId), command(action.command))
         is SceneAction -> UiText.Res(R.string.desc_action_scene, refs.label(RefKind.SCENE, action.sceneId))
         is ValveTargetAction -> UiText.Res(R.string.desc_action_valve_target, refs.label(RefKind.VALVE, action.address), number(action.celsius))
@@ -171,6 +198,21 @@ class RoutineDescriber(private val refs: RoutineReferences) {
 
         fun number(value: Double): String =
             if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.getDefault(), "%.1f", value)
+
+        fun operatorLabel(operator: LogicOperator): Int = when (operator) {
+            LogicOperator.ALL -> R.string.logic_all
+            LogicOperator.ANY -> R.string.logic_any
+            LogicOperator.NONE -> R.string.logic_none
+        }
+
+        fun groupOperatorLabel(operator: LogicOperator): Int = when (operator) {
+            LogicOperator.ALL -> R.string.group_operator_all
+            LogicOperator.ANY -> R.string.group_operator_any
+            LogicOperator.NONE -> R.string.group_operator_none
+        }
+
+        fun connectorLabel(operator: LogicOperator): Int =
+            if (operator == LogicOperator.ALL) R.string.connector_and else R.string.connector_or
 
         fun brightnessLabel(brightness: Brightness): Int = when (brightness) {
             Brightness.DARK -> R.string.brightness_dark

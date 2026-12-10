@@ -66,7 +66,6 @@
     <string name="lock_title_edit">Heizsperre bearbeiten</string>
     <string name="lock_conditions">Sperren, wenn</string>
     <string name="lock_conditions_hint">Mindestens eine Bedingung hinzufügen.</string>
-    <string name="lock_require_all">Alle Bedingungen müssen zutreffen</string>
     <string name="lock_thermostats">Betroffene Thermostate</string>
     <string name="lock_behaviour">Verhalten</string>
     <string name="lock_delay">Sperren nach … Sekunden</string>

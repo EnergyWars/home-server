@@ -165,6 +165,45 @@ class HttpHomeServerApiTest {
     }
 
     @Test
+    fun `alexa endpoints`() = runTest {
+        val state = com.wafflehq.homeserver.shared.alexa.AlexaStateDto(
+            com.wafflehq.homeserver.shared.alexa.AlexaConfigDto(enabled = true, bridgeName = "Haus"),
+            listening = true,
+            port = 80,
+            bridgeId = "02AABBFFFECCDDEE",
+        )
+        val serializer = com.wafflehq.homeserver.shared.alexa.AlexaStateDto.serializer()
+        reply(serializer, state)
+        reply(serializer, state)
+
+        assertEquals(state, api.alexa())
+        assertEquals(state, api.saveAlexa(state.config))
+
+        val get = taken()
+        assertEquals("GET /api/v1/alexa", "${get.method} ${get.path()}")
+        val put = taken()
+        assertEquals("PUT /api/v1/alexa", "${put.method} ${put.path()}")
+        assertTrue(put.text().contains("\"bridgeName\":\"Haus\""))
+    }
+
+    @Test
+    fun `variable endpoints`() = runTest {
+        val variables = listOf(com.wafflehq.homeserver.shared.model.VariableDto("v1", "temp", 21.5))
+        val serializer = ListSerializer(com.wafflehq.homeserver.shared.model.VariableDto.serializer())
+        reply(serializer, variables)
+        reply(serializer, variables)
+
+        assertEquals(variables, api.variables())
+        assertEquals(variables, api.saveVariables(variables))
+
+        val get = taken()
+        assertEquals("GET /api/v1/variables", "${get.method} ${get.path()}")
+        val put = taken()
+        assertEquals("PUT /api/v1/variables", "${put.method} ${put.path()}")
+        assertTrue(put.text().contains("\"name\":\"temp\""))
+    }
+
+    @Test
     fun `routine endpoints`() = runTest {
         val routine = com.wafflehq.homeserver.shared.routine.RoutineDto.serializer()
         reply(ListSerializer(routine), listOf(ServerTestData.routine))

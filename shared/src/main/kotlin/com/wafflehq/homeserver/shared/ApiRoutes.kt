@@ -31,6 +31,7 @@ object ApiRoutes {
     const val HEATING_LOCKS = "$PREFIX/heating-locks"
     const val HEATING_LOCK_STATUS = "$PREFIX/heating-lock-status"
     const val ALEXA = "$PREFIX/alexa"
+    const val VARIABLES = "$PREFIX/variables"
 
     fun light(id: String) = "$LIGHTS/$id"
     fun lightState(id: String) = "$LIGHTS/$id/state"

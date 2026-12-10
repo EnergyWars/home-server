@@ -6,6 +6,7 @@ import com.wafflehq.homeserver.shared.model.MotionSensorSettingsDto
 import com.wafflehq.homeserver.shared.model.SensorDto
 import com.wafflehq.homeserver.shared.model.ServerStatusDto
 import com.wafflehq.homeserver.shared.model.ValveDto
+import com.wafflehq.homeserver.shared.model.VariableDto
 import com.wafflehq.lightdeck.data.api.HomeServerApi
 import com.wafflehq.lightdeck.data.api.ServerException
 import com.wafflehq.lightdeck.data.sensor.SensorRegistry
@@ -22,6 +23,7 @@ data class HomeData(
     val snapshot: HomeSnapshotDto? = null,
     val valves: List<ValveDto>? = null,
     val sensors: List<SensorDto> = emptyList(),
+    val variables: List<VariableDto> = emptyList(),
 )
 
 class HomeDataRepository(
@@ -35,12 +37,17 @@ class HomeDataRepository(
 
     private val sensors = MutableStateFlow<List<SensorDto>>(emptyList())
 
-    val data: StateFlow<HomeData> = combine(home.state, directory.thermostats, status, sensors) { state, thermostats, status, sensors ->
+    private val variables = MutableStateFlow<List<VariableDto>>(emptyList())
+
+    val data: StateFlow<HomeData> = combine(
+        home.state, directory.thermostats, status, sensors, variables,
+    ) { state, thermostats, status, sensors, variables ->
         HomeData(
             status = status,
             snapshot = (state as? HomeState.Ready)?.snapshot?.details,
             valves = thermostats.mapNotNull { it.serverValve },
             sensors = sensors,
+            variables = variables,
         )
     }.stateIn(scope, SharingStarted.Eagerly, HomeData())
 
@@ -51,6 +58,7 @@ class HomeDataRepository(
             null
         }
         refreshSensors()
+        refreshVariables()
         home.refresh(userInitiated = true)
         directory.refresh()
     }
@@ -61,6 +69,18 @@ class HomeDataRepository(
         } catch (_: ServerException) {
             emptyList()
         }
+    }
+
+    suspend fun refreshVariables() {
+        variables.value = try {
+            if (status.value == null) emptyList() else api.variables()
+        } catch (_: ServerException) {
+            emptyList()
+        }
+    }
+
+    fun setVariables(list: List<VariableDto>) {
+        variables.value = list
     }
 
     suspend fun tryRefreshAll(): Boolean {
@@ -79,5 +99,6 @@ class HomeDataRepository(
     fun clear() {
         status.value = null
         sensors.value = emptyList()
+        variables.value = emptyList()
     }
 }

@@ -1,5 +1,6 @@
 package com.wafflehq.homeserver.server
 
+import com.wafflehq.homeserver.server.alexa.AlexaService
 import com.wafflehq.homeserver.server.events.EventBus
 import com.wafflehq.homeserver.server.heating.HeatingLockService
 import com.wafflehq.homeserver.server.sensor.ExternalTemperatureFeeder
@@ -13,6 +14,7 @@ import com.wafflehq.homeserver.server.persistence.SettingsRepository
 import com.wafflehq.homeserver.server.routine.RoutineEngine
 import com.wafflehq.homeserver.server.routine.SunSchedule
 import com.wafflehq.homeserver.server.valve.ValveService
+import com.wafflehq.homeserver.server.variables.VariableService
 import java.time.Instant
 
 class ServerComponents(
@@ -33,4 +35,6 @@ class ServerComponents(
     val sensors: SensorService,
     val heatingLocks: HeatingLockService,
     val temperatureFeeder: ExternalTemperatureFeeder,
+    val alexa: AlexaService,
+    val variables: VariableService,
 )

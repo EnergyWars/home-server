@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tree_root_operator">Conditions are met if</string>
+    <string name="logic_all">all are met (and)</string>
+    <string name="logic_any">at least one is met (or)</string>
+    <string name="logic_none">none is met (not)</string>
+    <string name="group_operator_all">AND</string>
+    <string name="group_operator_any">OR</string>
+    <string name="group_operator_none">NOT</string>
+    <string name="connector_and">AND</string>
+    <string name="connector_or">OR</string>
+    <string name="tree_open">(</string>
+    <string name="tree_open_not">NOT (</string>
+    <string name="tree_close">)</string>
+    <string name="formula_and">%1$s AND %2$s</string>
+    <string name="formula_or">%1$s OR %2$s</string>
+    <string name="formula_group">(%1$s)</string>
+    <string name="formula_not">NOT (%1$s)</string>
+    <string name="formula_preview">Formula: %1$s</string>
+    <string name="tree_add_condition">Condition</string>
+    <string name="tree_add_group">Brackets</string>
+    <string name="tree_add_condition_inside">Add condition</string>
+    <string name="tree_add_group_inside">Add brackets</string>
+    <string name="tree_wrap">Put in brackets</string>
+    <string name="tree_unwrap">Remove brackets</string>
+    <string name="tree_delete_group">Delete brackets with content</string>
+    <string name="tree_more">More actions</string>
+    <string name="tree_choose_operator">Choose operator</string>
+    <string name="tree_drag">Move</string>
+    <string name="tree_drag_hint">Press and hold the handle to drag, also into or out of brackets.</string>
+    <string name="desc_condition_group_empty">empty brackets</string>
+    <string name="issue_empty_group">brackets contain no conditions</string>
+    <string name="issue_group_too_deep">brackets are nested too deeply</string>
+</resources>

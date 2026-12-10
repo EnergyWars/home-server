@@ -4,6 +4,10 @@ import com.wafflehq.lightdeck.ui.settings.HueBridgeSettingsRoute
 import com.wafflehq.lightdeck.ui.settings.ConnectionSettingsRoute
 import com.wafflehq.lightdeck.ui.settings.AboutSettingsScreen
 import com.wafflehq.lightdeck.ui.blesensors.BleSensorsRoute
+import com.wafflehq.lightdeck.ui.alexa.AlexaDeviceEditorRoute
+import com.wafflehq.lightdeck.ui.alexa.AlexaDeviceEditorViewModel
+import com.wafflehq.lightdeck.ui.alexa.AlexaRoute
+import com.wafflehq.lightdeck.ui.variables.VariablesRoute
 import com.wafflehq.lightdeck.ui.locks.HeatingLocksRoute
 import com.wafflehq.lightdeck.ui.locks.HeatingLockEditorRoute
 import com.wafflehq.lightdeck.ui.locks.HeatingLockEditorViewModel
@@ -62,9 +66,12 @@ object Routes {
     const val ROUTINES = "routines"
     const val ROUTINE_EDITOR = "routine_editor/{${RoutineEditorViewModel.ARG_ID}}"
     const val EVENTS = "events"
+    const val VARIABLES = "variables"
     const val BLE_SENSORS = "ble_sensors"
     const val HEATING_LOCKS = "heating_locks"
     const val HEATING_LOCK_EDITOR = "heating_lock/{${HeatingLockEditorViewModel.ARG_ID}}"
+    const val ALEXA = "alexa"
+    const val ALEXA_DEVICE = "alexa_device/{${AlexaDeviceEditorViewModel.ARG_ID}}"
     const val HISTORY = "history"
     const val GROUP = "group/{${GroupViewModel.GROUP_ID_ARG}}"
     const val SETUP = "setup"
@@ -84,6 +91,8 @@ object Routes {
     fun routineEditor(id: String): String = "routine_editor/${Uri.encode(id)}"
 
     fun heatingLockEditor(id: String): String = "heating_lock/${Uri.encode(id)}"
+
+    fun alexaDevice(id: String): String = "alexa_device/${Uri.encode(id)}"
 
     fun colorCategory(categoryKey: String): String =
         "settings_color_category/${Uri.encode(categoryKey)}"
@@ -188,6 +197,7 @@ fun AppNavHost() {
                             RoutineEditorRoute(onBack = { navController.popBackStack() })
                         }
                         composable(Routes.EVENTS) { EventsRoute(shell) }
+                        composable(Routes.VARIABLES) { VariablesRoute(shell) }
                         composable(Routes.BLE_SENSORS) { BleSensorsRoute(shell) }
                         composable(Routes.HEATING_LOCKS) {
                             HeatingLocksRoute(
@@ -201,6 +211,19 @@ fun AppNavHost() {
                             arguments = listOf(navArgument(HeatingLockEditorViewModel.ARG_ID) { type = NavType.StringType }),
                         ) {
                             HeatingLockEditorRoute(onBack = { navController.popBackStack() })
+                        }
+                        composable(Routes.ALEXA) {
+                            AlexaRoute(
+                                shell = shell,
+                                onOpen = { navController.navigate(Routes.alexaDevice(it.toString())) },
+                                onCreate = { navController.navigate(Routes.alexaDevice(AlexaDeviceEditorViewModel.NEW_ID)) },
+                            )
+                        }
+                        composable(
+                            route = Routes.ALEXA_DEVICE,
+                            arguments = listOf(navArgument(AlexaDeviceEditorViewModel.ARG_ID) { type = NavType.StringType }),
+                        ) {
+                            AlexaDeviceEditorRoute(onBack = { navController.popBackStack() })
                         }
                         composable(Routes.HISTORY) { ServerHistoryRoute(shell) }
                         composable(Routes.STATISTICS) {

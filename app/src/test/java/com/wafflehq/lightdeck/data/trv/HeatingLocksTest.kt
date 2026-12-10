@@ -10,6 +10,8 @@ import com.wafflehq.homeserver.shared.model.HeatingStage
 import com.wafflehq.homeserver.shared.routine.ContactCondition
 import com.wafflehq.homeserver.shared.routine.HumidityCondition
 import com.wafflehq.homeserver.shared.routine.Comparison
+import com.wafflehq.homeserver.shared.routine.ConditionGroup
+import com.wafflehq.homeserver.shared.routine.LogicOperator
 import com.wafflehq.homeserver.shared.routine.TemperatureCondition
 import com.wafflehq.homeserver.shared.routine.TemperatureSource
 import com.wafflehq.homeserver.shared.routine.TimeWindowCondition
@@ -171,6 +173,26 @@ class HeatingLocksTest {
         )
 
         assertEquals(null, offlineCheck(open(true)))
+    }
+
+    @Test
+    fun `offline check evaluates nested condition groups`() = runTest {
+        val outsideNoon = TimeWindowCondition("20:00", "06:00")
+        val grouped = lock.copy(
+            conditions = listOf(
+                ConditionGroup(
+                    LogicOperator.ALL,
+                    listOf(
+                        ConditionGroup(LogicOperator.ANY, listOf(ContactCondition(ServerTestData.CONTACT_ADDRESS, true), outsideNoon)),
+                        ConditionGroup(LogicOperator.NONE, listOf(outsideNoon)),
+                    ),
+                ),
+            ),
+        )
+        cached(grouped)
+
+        assertEquals(ValveError.LOCKED, offlineCheck(open(true))?.error)
+        assertEquals(null, offlineCheck(open(false)))
     }
 
     @Test

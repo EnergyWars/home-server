@@ -1,6 +1,9 @@
 package com.wafflehq.homeserver.server.api
 
 import com.wafflehq.homeserver.server.ServerComponents
+import com.wafflehq.homeserver.server.alexa.AlexaService
+import com.wafflehq.homeserver.server.alexa.HomeAlexaBackend
+import com.wafflehq.homeserver.server.persistence.AlexaRepository
 import com.wafflehq.homeserver.server.events.EventBus
 import com.wafflehq.homeserver.server.events.EventRecorder
 import com.wafflehq.homeserver.server.events.HomeEvent
@@ -37,6 +40,12 @@ import com.wafflehq.homeserver.server.routine.LiveHomeState
 import com.wafflehq.homeserver.server.routine.RoutineEngine
 import com.wafflehq.homeserver.server.routine.SunSchedule
 import com.wafflehq.homeserver.server.startServices
+import com.wafflehq.homeserver.server.persistence.VariableRepository
+import com.wafflehq.homeserver.server.variables.VariableService
+import com.wafflehq.homeserver.shared.model.VariableDto
+import com.wafflehq.homeserver.shared.routine.TemperatureCondition
+import com.wafflehq.homeserver.shared.routine.ValveTargetAction
+import com.wafflehq.homeserver.shared.routine.VariableSlots
 import com.wafflehq.homeserver.core.testutil.FakeBleRadio
 import com.wafflehq.homeserver.core.testutil.FakeHueApi
 import com.wafflehq.homeserver.server.testutil.MutableTime
@@ -47,6 +56,7 @@ import com.wafflehq.homeserver.core.valve.ValveError
 import com.wafflehq.homeserver.core.valve.ValveException
 import com.wafflehq.homeserver.server.valve.ValveService
 import com.wafflehq.homeserver.shared.ApiRoutes
+import com.wafflehq.homeserver.shared.alexa.AlexaStateDto
 import com.wafflehq.homeserver.shared.model.BridgeStatusDto
 import com.wafflehq.homeserver.shared.model.ErrorCodes
 import com.wafflehq.homeserver.shared.model.ErrorDto
@@ -132,6 +142,7 @@ class ApiTest {
     private val sensors = SensorService(radio, sensorRepository, bus, time, history, scanDurationMs = 1)
     private val conditions = ConditionEvaluator(LiveHomeState(hue, valves, sensors), sun, time)
     private val heatingLocks = HeatingLockService(HeatingLockRepository(db, time), settings, valves, bus, time, conditions::result)
+    private val engine = RoutineEngine(routines, HomeActionExecutor(hue, valves), conditions, sun, bus, time)
     private val components = ServerComponents(
         apiToken = TOKEN,
         version = "test",
@@ -144,12 +155,14 @@ class ApiTest {
         recorder = EventRecorder(bus, events, settings, time),
         hue = hue,
         valves = valves,
-        engine = RoutineEngine(routines, HomeActionExecutor(hue, valves), conditions, sun, bus, time),
+        engine = engine,
         sun = sun,
         history = history,
         sensors = sensors,
         heatingLocks = heatingLocks,
         temperatureFeeder = ExternalTemperatureFeeder(valves, sensors, bus, time),
+        alexa = AlexaService(AlexaRepository(settings), HomeAlexaBackend(hue, valves), 80),
+        variables = VariableService(VariableRepository(settings), routines, heatingLocks, engine),
     )
 
     @AfterTest
@@ -191,6 +204,27 @@ class ApiTest {
     private suspend fun <T> HttpResponse.decode(serializer: KSerializer<T>): T = ApiJson.decodeFromString(serializer, bodyAsText())
 
     private suspend fun HttpResponse.errorCode(): String = decode(ErrorDto.serializer()).code
+
+    @Test
+    fun `alexa configuration is validated stored and reported`() = withApi { client ->
+        assertEquals(HttpStatusCode.Unauthorized, client.call("GET", ApiRoutes.ALEXA, token = null).status)
+        val initial = client.call("GET", ApiRoutes.ALEXA).decode(AlexaStateDto.serializer())
+        assertEquals(false, initial.config.enabled)
+        assertEquals(80, initial.port)
+        assertEquals(false, initial.listening)
+
+        val device = """{"name":" Lampe ","onActions":[{"type":"LIGHT_ON","targetId":"l1"}]}"""
+        val saved = client.call("PUT", ApiRoutes.ALEXA, """{"enabled":true,"bridgeName":"Haus","devices":[$device]}""")
+            .decode(AlexaStateDto.serializer())
+        assertEquals(listOf(1), saved.config.devices.map { it.id })
+        assertEquals("Lampe", saved.config.devices.single().name)
+        assertEquals(saved, client.call("GET", ApiRoutes.ALEXA).decode(AlexaStateDto.serializer()))
+
+        val invalid = client.call("PUT", ApiRoutes.ALEXA, """{"enabled":true,"devices":[{"name":"","onActions":[]}]}""")
+        assertEquals(HttpStatusCode.UnprocessableEntity, invalid.status)
+        assertEquals(ErrorCodes.VALIDATION, invalid.errorCode())
+        assertEquals(saved, client.call("GET", ApiRoutes.ALEXA).decode(AlexaStateDto.serializer()))
+    }
 
     @Test
     fun `sensors heating locks and external temperature are managed over the api`() = withApi { client ->
@@ -389,6 +423,57 @@ class ApiTest {
         assertEquals(HttpStatusCode.NotFound, client.call("GET", ApiRoutes.valve(VALVE)).status)
         radio.available = false
         assertEquals(ErrorCodes.BLUETOOTH_UNAVAILABLE, client.call("POST", ApiRoutes.VALVE_SCAN).errorCode())
+    }
+
+    @Test
+    fun `variables are stored and copied into routines and heating locks`() = withApi { client ->
+        val variables = ListSerializer(VariableDto.serializer())
+        assertEquals(HttpStatusCode.Unauthorized, client.call("GET", ApiRoutes.VARIABLES, token = null).status)
+        assertEquals(emptyList(), client.call("GET", ApiRoutes.VARIABLES).decode(variables))
+        val saved = client.call("PUT", ApiRoutes.VARIABLES, """[{"id":"v1","name":" temp ","value":21}]""").decode(variables)
+        assertEquals(listOf(VariableDto("v1", "temp", 21.0)), saved)
+        assertEquals(saved, client.call("GET", ApiRoutes.VARIABLES).decode(variables))
+        val blank = client.call("PUT", ApiRoutes.VARIABLES, """[{"id":"v1","name":" ","value":1}]""")
+        assertEquals(HttpStatusCode.UnprocessableEntity, blank.status)
+        assertEquals(listOf("NAME_BLANK"), blank.decode(ErrorDto.serializer()).details)
+
+        val routine = """{"name":"Heizen","triggers":[{"type":"interval","minutes":5}],
+            "actions":[{"type":"valve_target","address":"$VALVE","celsius":18,"vars":{"celsius":"v1"}}]}"""
+        val created = client.call("POST", ApiRoutes.ROUTINES, routine).decode(RoutineDto.serializer())
+        assertEquals(21.0, (created.actions.single() as ValveTargetAction).celsius)
+        val unknown = client.call("POST", ApiRoutes.ROUTINES, routine.replace("\"v1\"", "\"gone\""))
+        assertEquals(HttpStatusCode.UnprocessableEntity, unknown.status)
+        assertTrue(unknown.decode(ErrorDto.serializer()).details.single().contains("UNKNOWN_VARIABLE"))
+        val issues = client.call("POST", ApiRoutes.ROUTINE_VALIDATE, routine.replace("\"v1\"", "\"gone\""))
+            .decode(ListSerializer(RoutineIssue.serializer()))
+        assertEquals(1, issues.size)
+
+        val lock = """{"name":"Kalt","conditions":[{"type":"temperature","source":"VALVE","sourceId":"$VALVE",
+            "comparison":"BELOW","celsius":10,"vars":{"celsius":"v1"}}],"delaySeconds":0,"vars":{"delaySeconds":"v1"}}"""
+        val createdLock = client.call("POST", ApiRoutes.HEATING_LOCKS, lock).decode(HeatingLockDto.serializer())
+        assertEquals(21, createdLock.delaySeconds)
+        assertEquals(21.0, (createdLock.conditions.single() as TemperatureCondition).celsius)
+        val updatedLock = client.call("PUT", ApiRoutes.heatingLock(createdLock.id), lock).decode(HeatingLockDto.serializer())
+        assertEquals(21, updatedLock.delaySeconds)
+        assertEquals(
+            HttpStatusCode.UnprocessableEntity,
+            client.call("PUT", ApiRoutes.heatingLock(createdLock.id), lock.replace("\"v1\"}}]", "\"gone\"}}]")).status,
+        )
+
+        val tooWarm = client.call("PUT", ApiRoutes.VARIABLES, """[{"id":"v1","name":"temp","value":45}]""")
+        assertEquals(HttpStatusCode.UnprocessableEntity, tooWarm.status)
+        assertTrue(tooWarm.decode(ErrorDto.serializer()).details.single().startsWith("routine Heizen"))
+        client.call("PUT", ApiRoutes.VARIABLES, """[{"id":"v1","name":"temp","value":22.5}]""")
+        val stored = client.call("GET", ApiRoutes.routine(created.id)).decode(RoutineDto.serializer())
+        assertEquals(22.5, (stored.actions.single() as ValveTargetAction).celsius)
+        assertEquals(22.5, (components.engine.activeRoutines().single().actions.single() as ValveTargetAction).celsius)
+        assertEquals(23, components.heatingLocks.all().single().delaySeconds)
+
+        client.call("PUT", ApiRoutes.VARIABLES, "[]")
+        val detached = client.call("GET", ApiRoutes.routine(created.id)).decode(RoutineDto.serializer()).actions.single() as ValveTargetAction
+        assertEquals(22.5, detached.celsius)
+        assertEquals(emptyMap(), detached.vars)
+        assertEquals(null, components.heatingLocks.all().single().vars[VariableSlots.DELAY_SECONDS])
     }
 
     @Test

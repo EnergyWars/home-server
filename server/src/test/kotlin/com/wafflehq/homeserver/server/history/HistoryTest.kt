@@ -53,6 +53,14 @@ class HistoryWindowTest {
     }
 
     @Test
+    fun `fine buckets start at full five minutes and full minutes`() {
+        val five = HistoryWindow.of(at("2026-12-07T10:07:30Z"), at("2026-12-07T10:20:00Z"), HistoryResolution.FIVE_MINUTES, BERLIN)
+        assertEquals(listOf(at("2026-12-07T10:05:00Z"), at("2026-12-07T10:10:00Z"), at("2026-12-07T10:15:00Z")), five.bucketStarts)
+        val minute = HistoryWindow.of(at("2026-12-07T10:07:30Z"), at("2026-12-07T10:10:00Z"), HistoryResolution.MINUTE, BERLIN)
+        assertEquals(listOf(at("2026-12-07T10:07:00Z"), at("2026-12-07T10:08:00Z"), at("2026-12-07T10:09:00Z")), minute.bucketStarts)
+    }
+
+    @Test
     fun `day buckets follow local midnight across daylight saving`() {
         val window = HistoryWindow.of(at("2026-03-28T12:00:00Z"), at("2026-03-30T12:00:00Z"), HistoryResolution.DAY, BERLIN)
         assertEquals(listOf(at("2026-03-27T23:00:00Z"), at("2026-03-28T23:00:00Z"), at("2026-03-29T22:00:00Z")), window.bucketStarts)
@@ -137,6 +145,14 @@ class HistoryQueryTest {
         assertEquals(HistoryQuery(now - HistoryLimits.DAY_MILLIS, now, HistoryResolution.HOUR), HistoryQuery.parse(null, null, null, now))
         assertEquals(HistoryQuery(now - 7 * HistoryLimits.DAY_MILLIS, now, HistoryResolution.DAY), HistoryQuery.parse(null, null, "day", now))
         assertEquals(HistoryQuery(5, 10, HistoryResolution.HOUR), HistoryQuery.parse("5", "10", "HOUR", now))
+        assertEquals(
+            HistoryQuery(now - HistoryLimits.DAY_MILLIS, now, HistoryResolution.FIVE_MINUTES),
+            HistoryQuery.parse(null, null, "five_minutes", now),
+        )
+        assertEquals(
+            HistoryQuery(now - 6 * HistoryLimits.HOUR_MILLIS, now, HistoryResolution.MINUTE),
+            HistoryQuery.parse(null, null, "minute", now),
+        )
     }
 
     @Test
@@ -252,6 +268,27 @@ class HistoryServiceTest {
         assertEquals(listOf<Double?>(20.0, 80.0), valve.bucketAveragePercent)
         assertEquals(50.0, valve.averagePercent)
         assertEquals(80, valve.maxPercent)
+    }
+
+    @Test
+    fun `valve samples are written on change and at least every five minutes`() = runTest {
+        val history = service()
+        val address = "AA:BB:CC:DD:EE:FF"
+        val steady = ValveStatusDto(currentCelsius = 20.0, targetCelsius = 21.0, valvePercent = 20)
+        history.record(address, "Bad", steady, time.now())
+        time.advanceSeconds(60)
+        history.record(address, "Bad", steady.copy(currentCelsius = 20.1), time.now())
+        assertEquals(1, valveRepository.between(0, Long.MAX_VALUE).size)
+        history.record(address, "Bad", steady.copy(valvePercent = 45), time.now())
+        assertEquals(listOf(20, 45), valveRepository.between(0, Long.MAX_VALUE).map { it.position })
+        time.advanceSeconds(300)
+        history.record(address, "Bad", steady.copy(valvePercent = 45, currentCelsius = 20.4), time.now())
+        val stored = valveRepository.between(0, Long.MAX_VALUE)
+        assertEquals(3, stored.size)
+        assertEquals(20.4, stored.last().currentCelsius)
+        time.advanceSeconds(10)
+        history.record(address, "Bad", steady.copy(valvePercent = 45, targetCelsius = 18.0), time.now())
+        assertEquals(4, valveRepository.between(0, Long.MAX_VALUE).size)
     }
 
     @Test

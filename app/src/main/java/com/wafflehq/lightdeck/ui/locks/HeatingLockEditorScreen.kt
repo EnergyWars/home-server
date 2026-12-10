@@ -12,9 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -24,23 +21,22 @@ import com.wafflehq.homeserver.shared.heating.HeatingLockIssue
 import com.wafflehq.homeserver.shared.model.HeatingLockDto
 import com.wafflehq.homeserver.shared.model.LockOffMode
 import com.wafflehq.homeserver.shared.routine.ConditionDto
+import com.wafflehq.homeserver.shared.routine.ConditionGroup
 import com.wafflehq.homeserver.shared.routine.ContactCondition
+import com.wafflehq.homeserver.shared.routine.LogicOperator
 import com.wafflehq.lightdeck.R
 import com.wafflehq.lightdeck.data.trv.Thermostat
 import com.wafflehq.lightdeck.domain.common.UiText
-import com.wafflehq.lightdeck.domain.routine.RoutineDescriber
 import com.wafflehq.lightdeck.domain.routine.RoutineReferences
 import com.wafflehq.lightdeck.domain.routine.RoutineTemplates
 import com.wafflehq.lightdeck.ui.components.BusyIndicator
 import com.wafflehq.lightdeck.ui.components.ChoiceField
 import com.wafflehq.lightdeck.ui.components.ErrorBanner
-import com.wafflehq.lightdeck.ui.components.NumberField
+import com.wafflehq.lightdeck.ui.components.VariableNumberField
+import com.wafflehq.homeserver.shared.routine.VariableSlots
 import com.wafflehq.lightdeck.ui.components.SwitchLine
 import com.wafflehq.lightdeck.ui.components.TextInput
-import com.wafflehq.lightdeck.ui.routines.ConditionFields
-import com.wafflehq.lightdeck.ui.routines.ItemDialog
-import com.wafflehq.lightdeck.ui.routines.ItemSection
-import com.wafflehq.lightdeck.ui.routines.Section
+import com.wafflehq.lightdeck.ui.routines.ConditionTreeEditor
 import com.wafflehq.lib.navigation.settings.EditorScaffold
 import com.wafflehq.lib.uicore.components.AppBanner
 import com.wafflehq.lib.uicore.components.AppBannerRole
@@ -51,7 +47,7 @@ object LockEditorTags {
     const val ROOT = "lock_editor_root"
     const val NAME = "lock_editor_name"
     const val ENABLED = "lock_editor_enabled"
-    const val REQUIRE_ALL = "lock_editor_require_all"
+    const val CONDITION_SCOPE = "lock"
     const val ALL_THERMOSTATS = "lock_editor_all_thermostats"
     const val DELAY = "lock_editor_delay"
     const val RELEASE_DELAY = "lock_editor_release_delay"
@@ -68,8 +64,7 @@ data class LockEditorActions(
     val onSave: () -> Unit = {},
     val onName: (String) -> Unit = {},
     val onChange: ((HeatingLockDto) -> HeatingLockDto) -> Unit = {},
-    val onCondition: (Int?, ConditionDto) -> Unit = { _, _ -> },
-    val onRemoveCondition: (Int) -> Unit = {},
+    val onVariable: (String, String?) -> Unit = { _, _ -> },
     val onAllThermostats: (Boolean) -> Unit = {},
     val onThermostat: (String, Boolean) -> Unit = { _, _ -> },
     val onDismissError: () -> Unit = {},
@@ -90,8 +85,7 @@ fun HeatingLockEditorRoute(onBack: () -> Unit, viewModel: HeatingLockEditorViewM
             onSave = viewModel::save,
             onName = viewModel::setName,
             onChange = viewModel::update,
-            onCondition = viewModel::putCondition,
-            onRemoveCondition = viewModel::removeCondition,
+            onVariable = viewModel::bindVariable,
             onAllThermostats = viewModel::setAllThermostats,
             onThermostat = viewModel::toggleThermostat,
             onDismissError = viewModel::dismissError,
@@ -107,14 +101,13 @@ fun lockIssueLabel(issue: HeatingLockIssue): Int = when (issue) {
     HeatingLockIssue.INVALID_CONDITION -> R.string.lock_issue_invalid_condition
     HeatingLockIssue.MISSING_VALVE -> R.string.lock_issue_missing_valve
     HeatingLockIssue.DELAY_OUT_OF_RANGE -> R.string.issue_delay
+    HeatingLockIssue.UNKNOWN_VARIABLE -> R.string.issue_unknown_variable
 }
 
 fun offModeLabel(mode: LockOffMode): Int = when (mode) {
     LockOffMode.FROST -> R.string.lock_off_frost
     LockOffMode.CLOSE -> R.string.lock_off_close
 }
-
-private data class EditedCondition(val index: Int?, val condition: ConditionDto)
 
 @Composable
 fun HeatingLockEditorContent(
@@ -126,9 +119,8 @@ fun HeatingLockEditorContent(
     busy: Boolean,
     actions: LockEditorActions,
 ) {
-    var editing by remember { mutableStateOf<EditedCondition?>(null) }
     val lock = editor.lock
-    val describer = RoutineDescriber(refs)
+    val scrollState = rememberScrollState()
     EditorScaffold(
         title = stringResource(if (isNew) R.string.lock_title_new else R.string.lock_title_edit),
         onBack = actions.onBack,
@@ -139,7 +131,7 @@ fun HeatingLockEditorContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(AppSpacing.lg)
                 .testTag(LockEditorTags.ROOT),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
@@ -152,32 +144,20 @@ fun HeatingLockEditorContent(
             }
             TextInput(stringResource(R.string.editor_name), lock.name, actions.onName, tag = LockEditorTags.NAME)
             SwitchLine(stringResource(R.string.editor_enabled), lock.enabled, { value -> actions.onChange { it.copy(enabled = value) } }, tag = LockEditorTags.ENABLED)
-            ItemSection(
-                section = Section.CONDITION, title = R.string.lock_conditions, hint = R.string.lock_conditions_hint,
-                items = lock.conditions.map(describer::condition),
-                onAdd = { editing = EditedCondition(null, defaultCondition(refs)) },
-                onEdit = { editing = EditedCondition(it, lock.conditions[it]) },
-                onRemove = actions.onRemoveCondition,
+            ConditionTreeEditor(
+                title = R.string.lock_conditions,
+                hint = R.string.lock_conditions_hint,
+                root = ConditionGroup(if (lock.requireAll) LogicOperator.ALL else LogicOperator.ANY, lock.conditions),
+                rootOperators = listOf(LogicOperator.ALL, LogicOperator.ANY),
+                refs = refs,
+                scope = LockEditorTags.CONDITION_SCOPE,
+                onChange = { root -> actions.onChange { it.copy(conditions = root.conditions, requireAll = root.operator == LogicOperator.ALL) } },
+                scrollState = scrollState,
+                newCondition = ::defaultCondition,
             )
-            if (lock.conditions.size > 1) {
-                SwitchLine(
-                    stringResource(R.string.lock_require_all), lock.requireAll,
-                    { value -> actions.onChange { it.copy(requireAll = value) } }, tag = LockEditorTags.REQUIRE_ALL,
-                )
-            }
             ThermostatSection(editor, thermostats, actions)
-            BehaviourSection(lock, actions)
+            BehaviourSection(lock, refs, actions)
         }
-    }
-    editing?.let { current ->
-        ItemDialog(
-            R.string.lock_conditions, RoutineTemplates.conditions, current.condition, refs,
-            {
-                actions.onCondition(current.index, it)
-                editing = null
-            },
-            { editing = null },
-        ) { item, change -> ConditionFields(item, refs, change) }
     }
 }
 
@@ -208,17 +188,27 @@ private fun ThermostatSection(editor: LockEditorState, thermostats: List<Thermos
 }
 
 @Composable
-private fun BehaviourSection(lock: HeatingLockDto, actions: LockEditorActions) {
+private fun BehaviourSection(lock: HeatingLockDto, refs: RoutineReferences, actions: LockEditorActions) {
     AppSectionCard(title = stringResource(R.string.lock_behaviour)) {
-        NumberField(
-            stringResource(R.string.lock_delay), lock.delaySeconds,
-            { value -> value?.let { seconds -> actions.onChange { it.copy(delaySeconds = seconds.toInt()) } } },
-            decimal = false, tag = LockEditorTags.DELAY,
+        VariableNumberField(
+            label = stringResource(R.string.lock_delay),
+            value = lock.delaySeconds,
+            onValue = { value -> value?.let { seconds -> actions.onChange { it.copy(delaySeconds = seconds.toInt()) } } },
+            variables = refs.variables,
+            variableId = lock.vars[VariableSlots.DELAY_SECONDS],
+            onVariable = { actions.onVariable(VariableSlots.DELAY_SECONDS, it) },
+            decimal = false,
+            tag = LockEditorTags.DELAY,
         )
-        NumberField(
-            stringResource(R.string.lock_release_delay), lock.releaseDelaySeconds,
-            { value -> value?.let { seconds -> actions.onChange { it.copy(releaseDelaySeconds = seconds.toInt()) } } },
-            decimal = false, tag = LockEditorTags.RELEASE_DELAY,
+        VariableNumberField(
+            label = stringResource(R.string.lock_release_delay),
+            value = lock.releaseDelaySeconds,
+            onValue = { value -> value?.let { seconds -> actions.onChange { it.copy(releaseDelaySeconds = seconds.toInt()) } } },
+            variables = refs.variables,
+            variableId = lock.vars[VariableSlots.RELEASE_DELAY_SECONDS],
+            onVariable = { actions.onVariable(VariableSlots.RELEASE_DELAY_SECONDS, it) },
+            decimal = false,
+            tag = LockEditorTags.RELEASE_DELAY,
         )
         ChoiceField(
             stringResource(R.string.lock_off_mode), LockOffMode.entries, lock.offMode,

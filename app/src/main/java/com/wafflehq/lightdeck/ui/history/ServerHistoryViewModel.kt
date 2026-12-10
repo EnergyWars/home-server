@@ -16,11 +16,11 @@ import java.time.Instant
 import java.time.ZoneId
 import javax.inject.Inject
 
-data class HistoryWindow(val from: Long, val to: Long, val resolution: HistoryResolution)
+data class HistoryWindow(val from: Long, val to: Long, val resolution: HistoryResolution, val detail: HistoryResolution = resolution)
 
 object HistoryRanges {
     fun window(range: StatisticsRange, now: Long, zone: ZoneId): HistoryWindow = when (range) {
-        StatisticsRange.DAY -> HistoryWindow(now - range.millis, now, HistoryResolution.HOUR)
+        StatisticsRange.DAY -> HistoryWindow(now - range.millis, now, HistoryResolution.HOUR, HistoryResolution.FIVE_MINUTES)
         StatisticsRange.WEEK -> HistoryWindow(daysBack(now, zone, WEEK_DAYS), now, HistoryResolution.DAY)
         StatisticsRange.MONTH -> HistoryWindow(daysBack(now, zone, MONTH_DAYS), now, HistoryResolution.DAY)
     }
@@ -64,9 +64,9 @@ class ServerHistoryViewModel @Inject constructor(private val api: HomeServerApi)
         val window = HistoryRanges.window(range, System.currentTimeMillis(), ZoneId.systemDefault())
         loading = launchCall {
             val lights = api.lightHistory(window.from, window.to, window.resolution)
-            val valves = api.valveHistory(window.from, window.to, window.resolution)
+            val valves = api.valveHistory(window.from, window.to, window.detail)
             state.value = ServerHistoryState(range, lights, valves)
-            val sensors = api.sensorHistory(window.from, window.to, window.resolution)
+            val sensors = api.sensorHistory(window.from, window.to, window.detail)
             state.value = ServerHistoryState(range, lights, valves, sensors)
         }
     }

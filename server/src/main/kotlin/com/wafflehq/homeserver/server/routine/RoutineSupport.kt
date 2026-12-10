@@ -19,6 +19,8 @@ import com.wafflehq.homeserver.shared.model.ValveStatusDto
 import com.wafflehq.homeserver.shared.routine.ActionDto
 import com.wafflehq.homeserver.shared.routine.Comparison
 import com.wafflehq.homeserver.shared.routine.ConditionDto
+import com.wafflehq.homeserver.shared.routine.ConditionGroup
+import com.wafflehq.homeserver.shared.routine.ConditionLogic
 import com.wafflehq.homeserver.shared.routine.DayPhase
 import com.wafflehq.homeserver.shared.routine.DayPhaseCondition
 import com.wafflehq.homeserver.shared.routine.DelayAction
@@ -166,6 +168,7 @@ class ConditionEvaluator(
                 { compare(it.toDouble(), condition.comparison, condition.percent.toDouble()) },
             )
             is BrightnessCondition -> reading(condition.sensorId, { it.brightness }, { it == condition.brightness })
+            is ConditionGroup -> ConditionLogic.evaluate(condition) { result(it) }
         }
     }
 

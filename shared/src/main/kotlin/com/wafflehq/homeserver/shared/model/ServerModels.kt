@@ -43,10 +43,10 @@ data class ServerSettingsDto(
     val eventRetentionDays: Int = DEFAULT_EVENT_RETENTION_DAYS,
 ) {
     companion object {
-        const val DEFAULT_VALVE_POLL_MINUTES = 15
+        const val DEFAULT_VALVE_POLL_MINUTES = 5
         const val DEFAULT_EVENT_RETENTION_DAYS = 30
         const val MIN_VALVE_POLL_MINUTES = 1
-        const val MAX_VALVE_POLL_MINUTES = 240
+        const val MAX_VALVE_POLL_MINUTES = 5
         const val MIN_RETENTION_DAYS = 1
         const val MAX_RETENTION_DAYS = 365
     }

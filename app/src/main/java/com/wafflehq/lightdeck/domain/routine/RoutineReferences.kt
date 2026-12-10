@@ -8,6 +8,8 @@ import com.wafflehq.homeserver.shared.model.GroupDto
 import com.wafflehq.homeserver.shared.model.GroupKind
 import com.wafflehq.homeserver.shared.model.HomeSnapshotDto
 import com.wafflehq.homeserver.shared.model.ValveDto
+import com.wafflehq.homeserver.shared.model.VariableDto
+import com.wafflehq.homeserver.shared.model.values
 import com.wafflehq.homeserver.shared.routine.TargetType
 import com.wafflehq.homeserver.shared.routine.TemperatureSource
 
@@ -15,7 +17,12 @@ data class RefOption(val id: String, val label: UiText)
 
 enum class RefKind { MOTION, HUE_MOTION, LIGHT_LEVEL, TEMPERATURE, VALVE, BUTTON, LIGHT, GROUP, SCENE, CONTACT, HUMIDITY, BRIGHTNESS, ROOM_TEMPERATURE }
 
-class RoutineReferences(snapshot: HomeSnapshotDto?, valves: List<ValveDto>?, sensors: List<SensorDto> = emptyList()) {
+class RoutineReferences(
+    snapshot: HomeSnapshotDto?,
+    valves: List<ValveDto>?,
+    sensors: List<SensorDto> = emptyList(),
+    val variables: List<VariableDto> = emptyList(),
+) {
     private val home = snapshot ?: HomeSnapshotDto()
 
     val contactSensors = sensors.filter { it.kind == SensorKind.CONTACT }.toOptions()
@@ -38,6 +45,11 @@ class RoutineReferences(snapshot: HomeSnapshotDto?, valves: List<ValveDto>?, sen
         val owner = home.groups.firstOrNull { it.ownerId == scene.groupOwnerId }
         RefOption(scene.id, owner?.let { UiText.Res(R.string.scene_label, scene.name, groupLabel(it)) } ?: UiText.Plain(scene.name))
     }
+
+    val variableValues: Map<String, Double> = variables.values()
+
+    fun variableLabel(id: String): UiText =
+        variables.firstOrNull { it.id == id }?.let { UiText.Plain(it.name) } ?: UiText.Res(R.string.variable_unknown)
 
     fun isBluetoothSensor(id: String): Boolean = id.uppercase() in sensorIds
 

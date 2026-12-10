@@ -66,7 +66,6 @@
     <string name="lock_title_edit">Edit heating lock</string>
     <string name="lock_conditions">Lock when</string>
     <string name="lock_conditions_hint">Add at least one condition.</string>
-    <string name="lock_require_all">All conditions must apply</string>
     <string name="lock_thermostats">Affected thermostats</string>
     <string name="lock_behaviour">Behaviour</string>
     <string name="lock_delay">Lock after … seconds</string>

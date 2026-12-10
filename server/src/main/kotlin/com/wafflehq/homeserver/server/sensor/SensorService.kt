@@ -221,7 +221,7 @@ class SensorService(
         private const val RETRY_MS = 30_000L
         private val PERSIST_INTERVAL = Duration.ofMinutes(1)
         private val SAMPLE_INTERVAL = Duration.ofMinutes(5)
-        private val HEARTBEAT_INTERVAL = Duration.ofMinutes(30)
+        private val HEARTBEAT_INTERVAL = Duration.ofMinutes(5)
         private val BUTTON_REPEAT = Duration.ofMillis(2_500)
     }
 }

@@ -69,6 +69,8 @@ class HeatingTest {
         assertTrue(HeatingRequest.Target(4.5).heats)
         assertFalse(HeatingRequest.Stage(0).heats)
         assertTrue(HeatingRequest.Stage(1).heats)
+        assertFalse(HeatingRequest.MinOpening(0).heats)
+        assertTrue(HeatingRequest.MinOpening(30).heats)
         assertFalse(HeatingRequest.Position(0).heats)
         assertTrue(HeatingRequest.Position(1).heats)
         assertTrue(HeatingRequest.Boost.heats)

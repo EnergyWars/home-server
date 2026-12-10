@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_variables">Variables</string>
+    <string name="variables_add">Add variable</string>
+    <string name="variables_empty">No variables yet.\nTap Add variable to save a number under a name.</string>
+    <string name="variables_hint">Insert a variable into any number field of routines and heating locks with the { } button. A new value applies everywhere the variable is used.</string>
+    <string name="variables_used_in">Used in: %1$s</string>
+    <string name="variables_unused">Not used yet</string>
+    <string name="variables_conflict">This value does not fit: %1$s</string>
+    <string name="variable_title_new">New variable</string>
+    <string name="variable_title_edit">Edit variable</string>
+    <string name="variable_name">Name</string>
+    <string name="variable_value">Value</string>
+    <string name="variable_name_taken">This name is already in use</string>
+    <string name="variable_value_invalid">Enter a number between −1000000 and 1000000</string>
+    <string name="variable_edit">Edit %1$s</string>
+    <string name="variable_delete_title">Delete variable?</string>
+    <string name="variable_delete_message">%1$s is deleted. Fields that use it keep their current value.</string>
+    <string name="variable_choose">Use variable</string>
+    <string name="variable_fixed">Fixed number</string>
+    <string name="variable_option">%1$s (%2$s)</string>
+    <string name="variable_bound">%1$s · %2$s</string>
+    <string name="variable_unknown">Unknown variable</string>
+    <string name="desc_with_variables">%1$s (variable %2$s)</string>
+    <string name="issue_unknown_variable">Uses a variable that no longer exists</string>
+</resources>

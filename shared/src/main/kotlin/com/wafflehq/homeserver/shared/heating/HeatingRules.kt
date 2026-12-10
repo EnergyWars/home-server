@@ -17,6 +17,10 @@ sealed interface HeatingRequest {
         override val heats: Boolean get() = level > 0
     }
 
+    data class MinOpening(val percent: Int) : HeatingRequest {
+        override val heats: Boolean get() = percent > 0
+    }
+
     data class Position(val percent: Int) : HeatingRequest {
         override val heats: Boolean get() = percent > 0
     }

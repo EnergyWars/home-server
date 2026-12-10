@@ -1,6 +1,9 @@
 package com.wafflehq.homeserver.server
 
+import com.wafflehq.homeserver.server.alexa.AlexaService
+import com.wafflehq.homeserver.server.alexa.HomeAlexaBackend
 import com.wafflehq.homeserver.server.events.EventBus
+import com.wafflehq.homeserver.server.config.ServerConfig
 import com.wafflehq.homeserver.server.events.EventRecorder
 import com.wafflehq.homeserver.server.heating.HeatingLockService
 import com.wafflehq.homeserver.server.persistence.HeatingLockRepository
@@ -16,6 +19,7 @@ import com.wafflehq.homeserver.core.hue.HueEndpoint
 import com.wafflehq.homeserver.core.hue.HueHttpClientFactory
 import com.wafflehq.homeserver.core.hue.HuePairingClient
 import com.wafflehq.homeserver.server.hue.HueService
+import com.wafflehq.homeserver.server.persistence.AlexaRepository
 import com.wafflehq.homeserver.server.persistence.Database
 import com.wafflehq.homeserver.server.persistence.EventRepository
 import com.wafflehq.homeserver.server.persistence.LightHistoryRepository
@@ -31,10 +35,18 @@ import com.wafflehq.homeserver.server.routine.SunSchedule
 import com.wafflehq.homeserver.core.valve.BleRadio
 import com.wafflehq.homeserver.core.valve.ShellyValveClient
 import com.wafflehq.homeserver.server.valve.ValveService
+import com.wafflehq.homeserver.server.persistence.VariableRepository
+import com.wafflehq.homeserver.server.variables.VariableService
 import kotlinx.coroutines.CoroutineScope
 import java.time.Instant
 
-fun buildComponents(database: Database, radio: BleRadio, apiToken: String, time: TimeSource = SystemTimeSource()): ServerComponents {
+fun buildComponents(
+    database: Database,
+    radio: BleRadio,
+    apiToken: String,
+    time: TimeSource = SystemTimeSource(),
+    alexaPort: Int = ServerConfig.DEFAULT_ALEXA_PORT,
+): ServerComponents {
     val settings = SettingsRepository(database)
     val routines = RoutineRepository(database, time)
     val events = EventRepository(database)
@@ -100,15 +112,19 @@ fun buildComponents(database: Database, radio: BleRadio, apiToken: String, time:
         sensors = sensors,
         heatingLocks = heatingLocks,
         temperatureFeeder = ExternalTemperatureFeeder(valves, sensors, bus, time),
+        alexa = AlexaService(AlexaRepository(settings), HomeAlexaBackend(hue, valves), alexaPort),
+        variables = VariableService(VariableRepository(settings), routines, heatingLocks, engine),
     )
 }
 
 suspend fun startServices(components: ServerComponents, scope: CoroutineScope) {
+    components.variables.load()
     components.recorder.start(scope)
     components.history.start(scope, components.hue.snapshots)
     components.engine.start(scope)
     components.sensors.load()
     components.heatingLocks.start(scope)
+    components.alexa.load()
     components.hue.start(scope)
     components.valves.start(scope)
     components.sensors.start(scope)

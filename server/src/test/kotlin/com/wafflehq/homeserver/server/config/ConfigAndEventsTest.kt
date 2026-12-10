@@ -43,6 +43,7 @@ class ServerConfigTest {
         assertTrue(config.bluetoothEnabled)
         assertNull(config.bluetoothAdapter)
         assertEquals(20, config.bleChunkSize)
+        assertEquals(80, config.alexaPort)
         assertEquals("jdbc:sqlite:data/home-server.db", config.databaseUrl)
     }
 
@@ -57,6 +58,7 @@ class ServerConfigTest {
                 "HOME_SERVER_BLUETOOTH" to "FALSE",
                 "HOME_SERVER_BT_ADAPTER" to "hci1",
                 "HOME_SERVER_BLE_CHUNK" to "100",
+                "HOME_SERVER_ALEXA_PORT" to "0",
             ),
         )
         assertEquals("127.0.0.1", config.host)
@@ -65,6 +67,8 @@ class ServerConfigTest {
         assertFalse(config.bluetoothEnabled)
         assertEquals("hci1", config.bluetoothAdapter)
         assertEquals(100, config.bleChunkSize)
+        assertEquals(0, config.alexaPort)
+        assertEquals(80, ServerConfig.fromEnvironment(mapOf("HOME_SERVER_ALEXA_PORT" to "70000")).alexaPort)
         assertEquals(8080, ServerConfig.fromEnvironment(mapOf("HOME_SERVER_PORT" to "70000")).port)
         assertEquals(20, ServerConfig.fromEnvironment(mapOf("HOME_SERVER_BLE_CHUNK" to "5")).bleChunkSize)
         assertFailsWith<IllegalArgumentException> { ServerConfig.fromEnvironment(mapOf("HOME_SERVER_API_TOKEN" to "short")) }

@@ -3,7 +3,7 @@ package com.wafflehq.homeserver.shared.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class HistoryResolution { HOUR, DAY }
+enum class HistoryResolution { HOUR, DAY, FIVE_MINUTES, MINUTE }
 
 @Serializable
 data class LightHistoryDto(

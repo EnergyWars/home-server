@@ -88,7 +88,7 @@ fun HeatingLocksContent(
     actions: HeatingLocksActions,
 ) {
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
-    val describer = RoutineDescriber(RoutineReferences(data.snapshot, data.valves, data.sensors))
+    val describer = RoutineDescriber(RoutineReferences(data.snapshot, data.valves, data.sensors, data.variables))
     PageScaffold(
         title = stringResource(R.string.nav_heating_locks),
         shell = shell,

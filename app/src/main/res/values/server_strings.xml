@@ -313,7 +313,7 @@
     <string name="options_longitude">Longitude</string>
     <string name="options_location_invalid">Enter both coordinates within valid ranges or leave both empty.</string>
     <string name="options_intervals">Intervals</string>
-    <string name="options_poll">Read valves every … minutes (1–240)</string>
+    <string name="options_poll">Read idle valves every … minutes (1–5)</string>
     <string name="options_retention">Keep events for … days (1–365)</string>
     <string name="options_saved">Saved.</string>
     <string name="error_server_rejected">The home server refused the request. Check the server connection and its Hue Bridge in the settings.</string>

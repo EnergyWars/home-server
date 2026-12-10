@@ -49,6 +49,8 @@ data class HistoryWindow(val from: Long, val to: Long, val bucketStarts: List<Lo
                 cursor = when (resolution) {
                     HistoryResolution.HOUR -> cursor.plusHours(1)
                     HistoryResolution.DAY -> cursor.toLocalDate().plusDays(1).atStartOfDay(zone)
+                    HistoryResolution.FIVE_MINUTES -> cursor.plusMinutes(FIVE_MINUTES)
+                    HistoryResolution.MINUTE -> cursor.plusMinutes(1)
                 }
             }
             return HistoryWindow(from, to, starts, now)
@@ -57,7 +59,11 @@ data class HistoryWindow(val from: Long, val to: Long, val bucketStarts: List<Lo
         private fun truncate(time: ZonedDateTime, resolution: HistoryResolution): ZonedDateTime = when (resolution) {
             HistoryResolution.HOUR -> time.truncatedTo(ChronoUnit.HOURS)
             HistoryResolution.DAY -> time.toLocalDate().atStartOfDay(time.zone)
+            HistoryResolution.FIVE_MINUTES -> time.truncatedTo(ChronoUnit.MINUTES).let { it.minusMinutes((it.minute % FIVE_MINUTES.toInt()).toLong()) }
+            HistoryResolution.MINUTE -> time.truncatedTo(ChronoUnit.MINUTES)
         }
+
+        private const val FIVE_MINUTES = 5L
     }
 }
 

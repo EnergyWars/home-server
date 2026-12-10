@@ -2,6 +2,8 @@ package com.wafflehq.lightdeck.domain.routine
 
 import com.wafflehq.homeserver.shared.routine.ValveStageAction
 import com.wafflehq.lightdeck.R
+import com.wafflehq.homeserver.shared.routine.ConditionGroup
+import com.wafflehq.homeserver.shared.routine.LogicOperator
 import com.wafflehq.lightdeck.domain.common.UiText
 import com.wafflehq.homeserver.shared.model.LightCommandDto
 import com.wafflehq.homeserver.shared.model.XyColor
@@ -181,6 +183,50 @@ class RoutineDescriberTest {
     }
 
     @Test
+    fun `describes condition groups recursively`() {
+        val dark = DayPhaseCondition(DayPhase.DARK)
+        val motion = MotionStateCondition("motion-1", true)
+        val darkText = UiText.Res(R.string.desc_condition_dark)
+        val motionText = UiText.Res(R.string.desc_condition_motion, sensor)
+        val orText = UiText.Res(R.string.formula_or, darkText, motionText)
+        assertEquals(
+            UiText.Res(R.string.formula_group, orText),
+            describer.condition(ConditionGroup(LogicOperator.ANY, listOf(dark, motion))),
+        )
+        assertEquals(
+            UiText.Res(R.string.formula_not, UiText.Res(R.string.formula_group, darkText)),
+            describer.condition(ConditionGroup(LogicOperator.NONE, listOf(ConditionGroup(LogicOperator.ALL, listOf(dark))))),
+        )
+        assertEquals(UiText.Res(R.string.desc_condition_group_empty), describer.condition(ConditionGroup()))
+        assertEquals(R.string.logic_all, RoutineDescriber.operatorLabel(LogicOperator.ALL))
+        assertEquals(R.string.logic_any, RoutineDescriber.operatorLabel(LogicOperator.ANY))
+        assertEquals(R.string.logic_none, RoutineDescriber.operatorLabel(LogicOperator.NONE))
+        assertEquals(R.string.group_operator_all, RoutineDescriber.groupOperatorLabel(LogicOperator.ALL))
+        assertEquals(R.string.group_operator_any, RoutineDescriber.groupOperatorLabel(LogicOperator.ANY))
+        assertEquals(R.string.group_operator_none, RoutineDescriber.groupOperatorLabel(LogicOperator.NONE))
+        assertEquals(R.string.connector_and, RoutineDescriber.connectorLabel(LogicOperator.ALL))
+        assertEquals(R.string.connector_or, RoutineDescriber.connectorLabel(LogicOperator.ANY))
+        assertEquals(R.string.connector_or, RoutineDescriber.connectorLabel(LogicOperator.NONE))
+    }
+
+    @Test
+    fun `builds formula with brackets`() {
+        val dark = DayPhaseCondition(DayPhase.DARK)
+        val motion = MotionStateCondition("motion-1", true)
+        val darkText = UiText.Res(R.string.desc_condition_dark)
+        val motionText = UiText.Res(R.string.desc_condition_motion, sensor)
+        val root = ConditionGroup(LogicOperator.ALL, listOf(ConditionGroup(LogicOperator.ANY, listOf(dark, motion)), dark))
+
+        assertEquals(
+            UiText.Res(R.string.formula_and, UiText.Res(R.string.formula_group, UiText.Res(R.string.formula_or, darkText, motionText)), darkText),
+            describer.formula(root),
+        )
+        assertEquals(darkText, describer.formula(ConditionGroup(LogicOperator.ANY, listOf(dark))))
+        assertEquals(UiText.Res(R.string.formula_not, UiText.Res(R.string.formula_or, darkText, motionText)), describer.formula(ConditionGroup(LogicOperator.NONE, listOf(dark, motion))))
+        assertEquals(UiText.Res(R.string.desc_condition_group_empty), describer.formula(ConditionGroup()))
+    }
+
+    @Test
     fun `describes actions`() {
         assertEquals(
             UiText.Res(R.string.desc_action_light, room, UiText.Joined(listOf(UiText.Res(R.string.state_on)))),
@@ -255,6 +301,11 @@ class RoutineTemplatesTest {
         assertEquals(ValveThermostatAction(ServerTestData.VALVE_ADDRESS), RoutineTemplates.actions[6].create(refs))
         assertEquals(ValveLockAction(ServerTestData.VALVE_ADDRESS, true), RoutineTemplates.actions[7].create(refs))
         assertEquals(ValveStageAction(ServerTestData.VALVE_ADDRESS, 3), RoutineTemplates.actions[8].create(refs))
+    }
+
+    @Test
+    fun `condition templates contain no brackets`() {
+        assertTrue(RoutineTemplates.conditions.none { it.type == ConditionGroup::class })
     }
 
     @Test

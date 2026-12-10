@@ -5,9 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.wafflehq.homeserver.shared.heating.HeatingLockIssue
 import com.wafflehq.homeserver.shared.heating.HeatingLockValidator
 import com.wafflehq.homeserver.shared.model.HeatingLockDto
-import com.wafflehq.homeserver.shared.routine.ConditionDto
 import com.wafflehq.homeserver.shared.routine.ContactCondition
 import com.wafflehq.homeserver.shared.routine.RoutineValidator
+import com.wafflehq.homeserver.shared.routine.Variables
 import com.wafflehq.lightdeck.R
 import com.wafflehq.lightdeck.data.api.HomeServerApi
 import com.wafflehq.lightdeck.data.repository.HomeDataRepository
@@ -49,7 +49,7 @@ class HeatingLockEditorViewModel @Inject constructor(
     val editor: StateFlow<LockEditorState> = state.asStateFlow()
 
     val references: StateFlow<RoutineReferences> = repository.data
-        .map { RoutineReferences(it.snapshot, it.valves, it.sensors) }
+        .map { RoutineReferences(it.snapshot, it.valves, it.sensors, it.variables) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, RoutineReferences(null, null))
 
     val thermostats: StateFlow<List<Thermostat>> = directory.thermostats
@@ -58,7 +58,12 @@ class HeatingLockEditorViewModel @Inject constructor(
 
     init {
         launchCall {
-            if (repository.data.value.status == null) repository.tryRefreshAll() else repository.refreshSensors()
+            if (repository.data.value.status == null) {
+                repository.tryRefreshAll()
+            } else {
+                repository.refreshSensors()
+                repository.refreshVariables()
+            }
             if (lockId == null) {
                 prefill()
             } else {
@@ -76,16 +81,7 @@ class HeatingLockEditorViewModel @Inject constructor(
 
     fun update(transform: (HeatingLockDto) -> HeatingLockDto) = edit(transform)
 
-    fun putCondition(index: Int?, condition: ConditionDto) = edit {
-        val conditions = if (index == null || index !in it.conditions.indices) {
-            it.conditions + condition
-        } else {
-            it.conditions.toMutableList().also { list -> list[index] = condition }
-        }
-        it.copy(conditions = conditions)
-    }
-
-    fun removeCondition(index: Int) = edit { it.copy(conditions = it.conditions.filterIndexed { position, _ -> position != index }) }
+    fun bindVariable(slot: String, id: String?) = edit { Variables.bind(it, slot, id, references.value.variableValues) }
 
     fun setAllThermostats(all: Boolean) {
         state.update { it.copy(allThermostats = all) }

@@ -71,6 +71,8 @@ kover {
                     "com.wafflehq.homeserver.server.MainKt\$*",
                     "com.wafflehq.homeserver.server.valve.BluezBleRadio",
                     "com.wafflehq.homeserver.server.valve.BluezBleRadio\$*",
+                    "com.wafflehq.homeserver.server.alexa.SsdpListener",
+                    "com.wafflehq.homeserver.server.alexa.SsdpListener\$*",
                 )
             }
         }

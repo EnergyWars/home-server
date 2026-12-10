@@ -27,6 +27,7 @@ import com.wafflehq.homeserver.shared.model.ValveStageRequest
 import com.wafflehq.homeserver.shared.model.ValveTargetRequest
 import com.wafflehq.homeserver.shared.routine.RoutineDto
 import com.wafflehq.homeserver.shared.routine.RoutineValidator
+import com.wafflehq.homeserver.shared.routine.Variables
 import com.wafflehq.homeserver.shared.util.ApiJson
 import com.wafflehq.homeserver.shared.util.TimeOfDay
 import io.ktor.http.HttpStatusCode
@@ -210,12 +211,13 @@ internal fun Route.heatingLockRoutes(c: ServerComponents) {
     get(ApiRoutes.HEATING_LOCKS) { call.respond(c.heatingLocks.all()) }
     get(ApiRoutes.HEATING_LOCK_STATUS) { call.respond(c.heatingLocks.status()) }
     post(ApiRoutes.HEATING_LOCKS) {
-        call.respond(HttpStatusCode.Created, c.heatingLocks.create(call.receive<HeatingLockDto>().validated()))
+        val lock = call.receive<HeatingLockDto>()
+        call.respond(HttpStatusCode.Created, c.variables.withValues { c.heatingLocks.create(lock.validated(it)) })
     }
     put("${ApiRoutes.HEATING_LOCKS}/{id}") {
         val id = call.param("id")
-        val lock = call.receive<HeatingLockDto>().validated()
-        call.respond(c.heatingLocks.update(id, lock) ?: throw ApiNotFoundException("heating lock $id"))
+        val lock = call.receive<HeatingLockDto>()
+        call.respond(c.variables.withValues { c.heatingLocks.update(id, lock.validated(it)) } ?: throw ApiNotFoundException("heating lock $id"))
     }
     delete("${ApiRoutes.HEATING_LOCKS}/{id}") {
         val id = call.param("id")
@@ -224,17 +226,21 @@ internal fun Route.heatingLockRoutes(c: ServerComponents) {
     }
 }
 
-private fun HeatingLockDto.validated(): HeatingLockDto {
-    val issues = HeatingLockValidator.validate(this)
+private fun HeatingLockDto.validated(variables: Map<String, Double>): HeatingLockDto {
+    val issues = HeatingLockValidator.validate(this, variables)
     if (issues.isNotEmpty()) throw ApiValidationException(issues.map { it.name })
-    return this
+    return Variables.resolve(this, variables)
 }
 
 internal fun Route.routineRoutes(c: ServerComponents) {
     get(ApiRoutes.ROUTINES) { call.respond(c.routines.all()) }
-    post(ApiRoutes.ROUTINE_VALIDATE) { call.respond(RoutineValidator.validate(call.receive<RoutineDto>())) }
+    post(ApiRoutes.ROUTINE_VALIDATE) {
+        val routine = call.receive<RoutineDto>()
+        call.respond(c.variables.withValues { RoutineValidator.validate(routine, it) })
+    }
     post(ApiRoutes.ROUTINES) {
-        val created = c.routines.create(call.receive<RoutineDto>().validated())
+        val routine = call.receive<RoutineDto>()
+        val created = c.variables.withValues { c.routines.create(routine.validated(it)) }
         c.engine.reload()
         call.respond(HttpStatusCode.Created, created)
     }
@@ -244,7 +250,8 @@ internal fun Route.routineRoutes(c: ServerComponents) {
     }
     put("${ApiRoutes.ROUTINES}/{id}") {
         val id = call.param("id")
-        val updated = c.routines.update(id, call.receive<RoutineDto>().validated()) ?: throw ApiNotFoundException("routine $id")
+        val routine = call.receive<RoutineDto>()
+        val updated = c.variables.withValues { c.routines.update(id, routine.validated(it)) } ?: throw ApiNotFoundException("routine $id")
         c.engine.reload()
         call.respond(updated)
     }
@@ -262,10 +269,10 @@ internal fun Route.routineRoutes(c: ServerComponents) {
     }
 }
 
-private fun RoutineDto.validated(): RoutineDto {
-    val issues = RoutineValidator.validate(this)
+private fun RoutineDto.validated(variables: Map<String, Double>): RoutineDto {
+    val issues = RoutineValidator.validate(this, variables)
     if (issues.isNotEmpty()) throw ApiValidationException(issues.map { it.toString() })
-    return this
+    return Variables.resolve(this, variables)
 }
 
 internal fun Route.eventRoutes(c: ServerComponents) {

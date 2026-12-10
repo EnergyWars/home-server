@@ -24,6 +24,9 @@ enum class RoutineIssueCode {
     EMPTY_LIGHT_COMMAND,
     DELAY_OUT_OF_RANGE,
     COOLDOWN_OUT_OF_RANGE,
+    EMPTY_GROUP,
+    GROUP_TOO_DEEP,
+    UNKNOWN_VARIABLE,
 }
 
 @Serializable
@@ -49,6 +52,12 @@ object RoutineValidator {
     const val MAX_LUX = 100_000.0
     const val MIN_CELSIUS = -40.0
     const val MAX_CELSIUS = 60.0
+    const val MAX_GROUP_DEPTH = 4
+    const val MAX_GROUP_SIZE = 64
+
+    fun validate(routine: RoutineDto, variables: Map<String, Double>): List<RoutineIssue> =
+        listOfNotNull(RoutineIssue(RoutineIssueCode.UNKNOWN_VARIABLE, RoutinePart.ROUTINE).takeIf { Variables.hasUnknown(routine, variables) }) +
+            validate(Variables.resolve(routine, variables))
 
     fun validate(routine: RoutineDto): List<RoutineIssue> = buildList {
         val name = routine.name.trim()
@@ -100,7 +109,10 @@ object RoutineValidator {
         is BrightnessTrigger -> referenceIssue(trigger.sensorId)
     }
 
-    fun conditionIssue(condition: ConditionDto): RoutineIssueCode? = when (condition) {
+    fun conditionIssue(condition: ConditionDto): RoutineIssueCode? =
+        if (ConditionLogic.size(condition) > MAX_GROUP_SIZE) RoutineIssueCode.TOO_MANY_ENTRIES else conditionIssue(condition, 1)
+
+    private fun conditionIssue(condition: ConditionDto, depth: Int): RoutineIssueCode? = when (condition) {
         is TimeWindowCondition -> timeIssue(condition.from) ?: timeIssue(condition.to)
         is WeekdayCondition -> daysIssue(condition.days)
         is DayPhaseCondition -> null
@@ -111,6 +123,11 @@ object RoutineValidator {
         is ContactCondition -> referenceIssue(condition.sensorId)
         is HumidityCondition -> referenceIssue(condition.sensorId) ?: humidityIssue(condition.percent)
         is BrightnessCondition -> referenceIssue(condition.sensorId)
+        is ConditionGroup -> when {
+            depth > MAX_GROUP_DEPTH -> RoutineIssueCode.GROUP_TOO_DEEP
+            condition.conditions.isEmpty() -> RoutineIssueCode.EMPTY_GROUP
+            else -> condition.conditions.firstNotNullOfOrNull { conditionIssue(it, depth + 1) }
+        }
     }
 
     private fun actionIssue(action: ActionDto): RoutineIssueCode? = when (action) {

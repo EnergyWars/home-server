@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_variables">Variablen</string>
+    <string name="variables_add">Variable hinzufügen</string>
+    <string name="variables_empty">Noch keine Variablen.\nTippe auf „Variable hinzufügen“, um eine Zahl unter einem Namen zu speichern.</string>
+    <string name="variables_hint">Über das Symbol { } setzt du eine Variable in jedes Zahlenfeld von Routinen und Heizsperren ein. Ein neuer Wert gilt überall, wo die Variable verwendet wird.</string>
+    <string name="variables_used_in">Verwendet in: %1$s</string>
+    <string name="variables_unused">Noch nicht verwendet</string>
+    <string name="variables_conflict">Dieser Wert passt nicht zu: %1$s</string>
+    <string name="variable_title_new">Neue Variable</string>
+    <string name="variable_title_edit">Variable bearbeiten</string>
+    <string name="variable_name">Name</string>
+    <string name="variable_value">Wert</string>
+    <string name="variable_name_taken">Dieser Name ist schon vergeben</string>
+    <string name="variable_value_invalid">Gib eine Zahl zwischen −1000000 und 1000000 ein</string>
+    <string name="variable_edit">%1$s bearbeiten</string>
+    <string name="variable_delete_title">Variable löschen?</string>
+    <string name="variable_delete_message">„%1$s“ wird gelöscht. Felder, die sie verwenden, behalten ihren aktuellen Wert.</string>
+    <string name="variable_choose">Variable einsetzen</string>
+    <string name="variable_fixed">Feste Zahl</string>
+    <string name="variable_option">%1$s (%2$s)</string>
+    <string name="variable_bound">%1$s · %2$s</string>
+    <string name="variable_unknown">Unbekannte Variable</string>
+    <string name="desc_with_variables">%1$s (Variable %2$s)</string>
+    <string name="issue_unknown_variable">Verwendet eine Variable, die es nicht mehr gibt</string>
+</resources>

@@ -15,6 +15,7 @@ import com.wafflehq.homeserver.shared.routine.RoutineDto
 import com.wafflehq.homeserver.shared.routine.RoutineIssue
 import com.wafflehq.homeserver.shared.routine.RoutineValidator
 import com.wafflehq.homeserver.shared.routine.TriggerDto
+import com.wafflehq.homeserver.shared.routine.Variables
 import com.wafflehq.lightdeck.ui.components.ServerViewModel
 import com.wafflehq.lib.gemini.GeminiError
 import com.wafflehq.lib.gemini.GeminiGateway
@@ -30,7 +31,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class Section { TRIGGER, CONDITION, ACTION }
+enum class Section { TRIGGER, ACTION }
 
 data class EditorState(
     val routine: RoutineDto = RoutineDto(name = ""),
@@ -56,7 +57,7 @@ class RoutineEditorViewModel @Inject constructor(
     val editor: StateFlow<EditorState> = state.asStateFlow()
 
     val references: StateFlow<RoutineReferences> = repository.data
-        .map { RoutineReferences(it.snapshot, it.valves, it.sensors) }
+        .map { RoutineReferences(it.snapshot, it.valves, it.sensors, it.variables) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, RoutineReferences(null, null))
 
     val aiConfigured: StateFlow<Boolean> = gateway.isConfigured.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -68,7 +69,12 @@ class RoutineEditorViewModel @Inject constructor(
 
     init {
         launchCall {
-            if (repository.data.value.status == null) repository.tryRefreshAll() else repository.refreshSensors()
+            if (repository.data.value.status == null) {
+                repository.tryRefreshAll()
+            } else {
+                repository.refreshSensors()
+                repository.refreshVariables()
+            }
             routineId?.let { id -> state.update { it.copy(routine = api.routine(id), loaded = true) } }
         }
     }
@@ -79,16 +85,18 @@ class RoutineEditorViewModel @Inject constructor(
 
     fun setCooldown(seconds: Int) = edit { it.copy(cooldownSeconds = seconds.coerceIn(0, RoutineValidator.MAX_COOLDOWN_SECONDS)) }
 
+    fun bindVariable(slot: String, id: String?) = edit { Variables.bind(it, slot, id, references.value.variableValues) }
+
     fun putTrigger(index: Int?, trigger: TriggerDto) = edit { it.copy(triggers = it.triggers.put(index, trigger)) }
 
-    fun putCondition(index: Int?, condition: ConditionDto) = edit { it.copy(conditions = it.conditions.put(index, condition)) }
+    fun setConditions(branch: Int, conditions: List<ConditionDto>) =
+        if (branch == 0) edit { it.copy(conditions = conditions) } else editBranch(branch) { it.copy(conditions = conditions) }
 
     fun putAction(index: Int?, action: ActionDto) = edit { it.copy(actions = it.actions.put(index, action)) }
 
     fun remove(section: Section, index: Int) = edit {
         when (section) {
             Section.TRIGGER -> it.copy(triggers = it.triggers.without(index))
-            Section.CONDITION -> it.copy(conditions = it.conditions.without(index))
             Section.ACTION -> it.copy(actions = it.actions.without(index))
         }
     }
@@ -100,13 +108,9 @@ class RoutineEditorViewModel @Inject constructor(
     fun putBranchTrigger(branch: Int, index: Int?, trigger: TriggerDto) =
         editBranch(branch) { it.copy(triggers = it.triggers.put(index, trigger)) }
 
-    fun putBranchCondition(branch: Int, index: Int?, condition: ConditionDto) =
-        editBranch(branch) { it.copy(conditions = it.conditions.put(index, condition)) }
-
     fun removeBranchItem(branch: Int, section: Section, index: Int) = editBranch(branch) {
         when (section) {
             Section.TRIGGER -> it.copy(triggers = it.triggers.without(index))
-            Section.CONDITION -> it.copy(conditions = it.conditions.without(index))
             Section.ACTION -> it
         }
     }

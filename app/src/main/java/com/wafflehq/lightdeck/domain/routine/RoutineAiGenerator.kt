@@ -114,6 +114,8 @@ class RoutineAiGenerator(private val gateway: GeminiGateway) {
             {"type":"contact","sensorId":contactSensor id,"open":bool}
             {"type":"humidity","sensorId":climateSensor id,"comparison":"BELOW|ABOVE","percent":0-100}
             {"type":"brightness","sensorId":contactSensor or climateSensor id,"brightness":"DARK|TWILIGHT|BRIGHT"}
+            {"type":"group","operator":"ALL|ANY|NONE","conditions":[...]}  (ALL = and, ANY = or, NONE = not; groups can be nested up to 4 levels)
+            Top-level conditions must all be met. Use groups for or/not logic.
             Actions:
             {"type":"light","targetType":"LIGHT|GROUP","targetId":id,"command":{"on":bool,"brightness":0-100,"mirek":153-500,"xy":{"x":0-1,"y":0-1},"effect":"candle|fire|prism|sparkle|opal|glisten|underwater|cosmos|sunbeam|enchant|no_effect","transitionMs":int}}
             {"type":"scene","sceneId":id}

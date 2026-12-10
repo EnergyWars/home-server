@@ -47,6 +47,10 @@ class ShellyValveClient(
         it.call("TRV.SetTarget", params { put("target_C", ValveLimits.MIN_CELSIUS) })
     }
 
+    suspend fun setMinOpening(address: String, percent: Int): ValveStatusDto = statusSession(address) {
+        it.configure { put("enable", true); put(MIN_POSITION_KEY, ValveLimits.clampPosition(percent)) }
+    }
+
     suspend fun startBoost(address: String, durationSeconds: Int): ValveStatusDto = statusSession(address) {
         it.call("TRV.SetBoost", params { put("duration", durationSeconds.coerceIn(1, ValveLimits.MAX_BOOST_SECONDS)) })
     }

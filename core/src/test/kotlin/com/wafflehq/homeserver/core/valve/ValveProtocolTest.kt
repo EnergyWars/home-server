@@ -149,6 +149,22 @@ class ShellyRpcTest {
     }
 
     @Test
+    fun `minimum opening is set without changing the target`() = runTest {
+        val client = ShellyValveClient(FakeBleRadio(device), ValveClientTiming(pollIntervalMs = 1))
+        device.thermostatEnabled = false
+        device.target = 21.0
+
+        val status = client.setMinOpening(ADDRESS, 40)
+
+        assertEquals(40, device.minPosition)
+        assertEquals(21.0, device.target)
+        assertTrue(device.thermostatEnabled)
+        assertEquals(40, status.minValvePercent)
+        assertEquals(100, client.setMinOpening(ADDRESS, 150).minValvePercent)
+        assertEquals(0, client.setMinOpening(ADDRESS, -5).minValvePercent)
+    }
+
+    @Test
     fun `setting a temperature or a position leaves the stage mode`() = runTest {
         val client = ShellyValveClient(FakeBleRadio(device), ValveClientTiming(pollIntervalMs = 1))
         client.setStage(ADDRESS, HeatingStage.FIVE)

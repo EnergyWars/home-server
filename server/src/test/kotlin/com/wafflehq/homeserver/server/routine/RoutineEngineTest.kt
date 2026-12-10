@@ -48,6 +48,8 @@ import com.wafflehq.homeserver.shared.routine.ActionDto
 import com.wafflehq.homeserver.shared.routine.ButtonTrigger
 import com.wafflehq.homeserver.shared.routine.Comparison
 import com.wafflehq.homeserver.shared.routine.ConditionDto
+import com.wafflehq.homeserver.shared.routine.ConditionGroup
+import com.wafflehq.homeserver.shared.routine.LogicOperator
 import com.wafflehq.homeserver.shared.routine.DayPhase
 import com.wafflehq.homeserver.shared.routine.DayPhaseCondition
 import com.wafflehq.homeserver.shared.routine.DelayAction
@@ -279,6 +281,39 @@ class RoutineEngineTest {
         state.sensors["s"] = state.sensors.getValue("s").copy(stale = true)
         assertEquals(ConditionResult.UNKNOWN, evaluator.result(ContactCondition("s", true)))
         assertEquals(ConditionResult.UNKNOWN, evaluator.result(ContactCondition("s", false)))
+    }
+
+    @Test
+    fun `condition groups combine sensor readings with and or not`() = runTest {
+        val evaluator = ConditionEvaluator(state, SunSchedule(settings), MutableTime(ORIGIN))
+        state.sensors["s"] = SensorDto("s", "S", SensorKind.CLIMATE, SensorReadingDto(contactOpen = false, humidity = 65), stale = false)
+        val open = ContactCondition("s", true)
+        val humid = HumidityCondition("s", Comparison.ABOVE, 60)
+        val missing = ContactCondition("other", true)
+        assertEquals(ConditionResult.MET, evaluator.result(ConditionGroup(LogicOperator.ANY, listOf(open, humid))))
+        assertEquals(ConditionResult.NOT_MET, evaluator.result(ConditionGroup(LogicOperator.ALL, listOf(open, humid))))
+        assertEquals(ConditionResult.MET, evaluator.result(ConditionGroup(LogicOperator.NONE, listOf(open))))
+        assertEquals(ConditionResult.UNKNOWN, evaluator.result(ConditionGroup(LogicOperator.ANY, listOf(open, missing))))
+        val humidAndNotOpen = ConditionGroup(LogicOperator.ALL, listOf(humid, ConditionGroup(LogicOperator.NONE, listOf(open, missing))))
+        assertEquals(ConditionResult.UNKNOWN, evaluator.result(humidAndNotOpen))
+        assertTrue(evaluator.isMet(humidAndNotOpen.copy(conditions = listOf(humid, ConditionGroup(LogicOperator.NONE, listOf(open))))))
+    }
+
+    @Test
+    fun `routine with an or group runs when one alternative holds`() = runTest {
+        val h = harness()
+        h.engine.start(backgroundScope)
+        runCurrent()
+        state.sensors["s"] = SensorDto("s", "S", SensorKind.CLIMATE, SensorReadingDto(contactOpen = false, humidity = 50), stale = false)
+        val either = ConditionGroup(LogicOperator.ANY, listOf(ContactCondition("s", true), HumidityCondition("s", Comparison.ABOVE, 60)))
+        h.add(listOf(MotionTrigger("m1")), conditions = listOf(either))
+        bus.publish(HomeEvent.MotionChanged("m1", "Flur", true, ORIGIN))
+        runCurrent()
+        assertTrue(executor.executed.isEmpty())
+        state.sensors["s"] = state.sensors.getValue("s").copy(reading = SensorReadingDto(contactOpen = true, humidity = 50))
+        bus.publish(HomeEvent.MotionChanged("m1", "Flur", true, ORIGIN))
+        runCurrent()
+        assertEquals(listOf<ActionDto>(on), executor.executed)
     }
 
     @Test

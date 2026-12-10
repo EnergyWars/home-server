@@ -3,6 +3,10 @@ package com.wafflehq.homeserver.server.persistence
 import com.wafflehq.homeserver.server.persistence.Migrations.userVersion
 import com.wafflehq.homeserver.server.testutil.MutableTime
 import com.wafflehq.homeserver.server.testutil.migratedDatabase
+import com.wafflehq.homeserver.shared.alexa.AlexaActionDto
+import com.wafflehq.homeserver.shared.alexa.AlexaActionType
+import com.wafflehq.homeserver.shared.alexa.AlexaConfigDto
+import com.wafflehq.homeserver.shared.alexa.AlexaDeviceDto
 import com.wafflehq.homeserver.shared.model.EventSource
 import com.wafflehq.homeserver.shared.model.ServerSettingsDto
 import com.wafflehq.homeserver.shared.routine.DelayAction
@@ -267,5 +271,53 @@ class RepositoriesTest {
         assertEquals(listOf(ValveSampleRecord("AA", "Bad", 2_000, null, null, null)), repo.between(2_000, 3_000))
         assertEquals(2, repo.pruneBefore(Instant.ofEpochMilli(2_000)))
         assertEquals(1, repo.between(0, 3_000).size)
+    }
+}
+
+class AlexaRepositoryTest {
+    private val db = migratedDatabase()
+    private val settings = SettingsRepository(db)
+
+    @Test
+    fun `first load creates and persists a mac with the hue prefix`() = runTest {
+        val repository = AlexaRepository(settings)
+
+        val first = repository.load()
+
+        assertEquals(1, first.nextDeviceId)
+        assertFalse(first.config.enabled)
+        assertTrue(Regex("^00:17:88(:[0-9a-f]{2}){3}$").matches(first.mac))
+        assertEquals(first, AlexaRepository(settings).load())
+    }
+
+    @Test
+    fun `a stored mac without the hue prefix is replaced and the configuration kept`() = runTest {
+        val repository = AlexaRepository(settings)
+        val config = AlexaConfigDto(true, "Haus")
+        repository.save(StoredAlexa(config, 7, "02:aa:bb:cc:dd:ee"))
+
+        val loaded = repository.load()
+
+        assertTrue(loaded.mac.startsWith("00:17:88:"))
+        assertEquals(config, loaded.config)
+        assertEquals(7, loaded.nextDeviceId)
+        assertEquals(loaded, repository.load())
+    }
+
+    @Test
+    fun `saved configuration round trips and broken data is replaced`() = runTest {
+        val repository = AlexaRepository(settings)
+        val stored = StoredAlexa(
+            AlexaConfigDto(true, "Haus", listOf(AlexaDeviceDto(3, "Lampe", onActions = listOf(AlexaActionDto(AlexaActionType.LIGHT_ON, "l1"))))),
+            4,
+            "00:17:88:cc:dd:ee",
+        )
+        repository.save(stored)
+        assertEquals(stored, repository.load())
+
+        settings.put("alexa.config", "{broken")
+        val recovered = repository.load()
+        assertEquals(AlexaConfigDto(), recovered.config)
+        assertEquals(recovered, repository.load())
     }
 }

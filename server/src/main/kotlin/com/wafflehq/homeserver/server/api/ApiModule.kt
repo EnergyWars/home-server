@@ -76,6 +76,8 @@ fun Application.homeServerModule(components: ServerComponents) {
             historyRoutes(components)
             sensorRoutes(components)
             heatingLockRoutes(components)
+            alexaRoutes(components)
+            variableRoutes(components)
         }
     }
 }

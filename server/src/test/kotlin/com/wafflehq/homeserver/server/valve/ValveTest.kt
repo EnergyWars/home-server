@@ -108,6 +108,14 @@ class ValveServiceTest {
     }
 
     @Test
+    fun `minimum opening is validated and applied`() = runTest {
+        repository.upsert(StoredValve(ADDRESS, "Bad"))
+        assertFailsWith<IllegalArgumentException> { service.setMinOpening(ADDRESS, 101) }
+        assertEquals(30, service.setMinOpening(ADDRESS, 30).status?.minValvePercent)
+        assertEquals(30, device.minPosition)
+    }
+
+    @Test
     fun `calibration is started on the valve and refreshes the cached status`() = runTest {
         repository.upsert(StoredValve(ADDRESS, "Bad"))
         device.errors = listOf("not_calibrated")
@@ -165,6 +173,33 @@ class ValveServiceTest {
         assertEquals(2, device.calls.count { it == "TRV.GetStatus" })
         advanceTimeBy(62_000)
         assertEquals(4, device.calls.count { it == "TRV.GetStatus" })
+        service.stop()
+    }
+
+    @Test
+    fun `poller backs off while nothing changes and speeds up after a command`() = runTest {
+        settings.saveServerSettings(ServerSettingsDto(valvePollMinutes = 5))
+        repository.upsert(StoredValve(ADDRESS, "Bad"))
+        service.start(backgroundScope)
+        runCurrent()
+        val reads = { device.calls.count { it == "TRV.GetStatus" } }
+        assertEquals(1, reads())
+        advanceTimeBy(60_001)
+        assertEquals(2, reads())
+        advanceTimeBy(60_001)
+        assertEquals(3, reads())
+        advanceTimeBy(2 * 60_000 + 1)
+        assertEquals(4, reads())
+        advanceTimeBy(3 * 60_000 + 1)
+        assertEquals(5, reads())
+        advanceTimeBy(4 * 60_000)
+        assertEquals(5, reads())
+        advanceTimeBy(60_001)
+        assertEquals(6, reads())
+        service.setPosition(ADDRESS, 40)
+        val afterCommand = reads()
+        advanceTimeBy(31_000)
+        assertTrue(reads() > afterCommand)
         service.stop()
     }
 

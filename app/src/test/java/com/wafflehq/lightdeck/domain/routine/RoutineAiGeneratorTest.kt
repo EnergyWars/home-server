@@ -31,6 +31,7 @@ class RoutineAiGeneratorTest {
         assertEquals(listOf(MotionTrigger("motion-1")), routine.triggers)
         val request = gateway.requests.single()
         assertEquals(RoutineAiGenerator.SYSTEM_PROMPT, request.systemPrompt)
+        assertTrue(request.systemPrompt.contains("\"type\":\"group\",\"operator\":\"ALL|ANY|NONE\""))
         assertTrue(request.userText.endsWith("Request: light on motion"))
         listOf("light-1", "room-1", "(room)", "scene-1", "lightLevelId", "temp-1", "button-1", "Dimmer 1", ServerTestData.VALVE_ADDRESS).forEach {
             assertTrue(it, request.userText.contains(it))
